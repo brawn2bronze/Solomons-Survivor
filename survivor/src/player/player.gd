@@ -104,6 +104,20 @@ func setup(world_ref, character: CharacterDef) -> void:
 	sprite.offset = Vector2(0, -30)
 	sprite.frame = 0
 	add_child(sprite)
+	var hurtbox := Area2D.new()
+	hurtbox.name = "Hurtbox"
+	hurtbox.collision_layer = 2
+	hurtbox.collision_mask = 0
+	hurtbox.monitoring = false
+	hurtbox.monitorable = true
+	hurtbox.add_to_group(&"player_hurtbox")
+	var hurt_shape := CollisionShape2D.new()
+	var hurt_circle := CircleShape2D.new()
+	hurt_circle.radius = 10.0
+	hurt_shape.shape = hurt_circle
+	hurt_shape.position = Vector2(0, -10)
+	hurtbox.add_child(hurt_shape)
+	add_child(hurtbox)
 	refresh()
 	hp = max_hp
 	xp_next = xp_for(1)

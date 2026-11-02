@@ -1,0 +1,36 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/enemy_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "eye"
+display_name = "Watchful Eye"
+family = "skeleton"
+max_hp = 64.0
+speed = 52.0
+contact_damage = 8.0
+xp = 4
+radius = 16.0
+sprite = "res://art/enemies/eye.png"
+frames = 9
+behavior = "laser"
+height = 0
+is_elite = false
+can_hit_flying = true
+hit_event = "skeleton_hit"
+sprite_scale = 1.0
+spawn_weight = 3
+spawn_start = 450.0
+spawn_end = 9999.0
+elite_every = 0.0
+shoot_interval = 4.2
+shoot_speed = 0.0
+shoot_damage = 14.0
+laser_length = 520.0
+laser_width = 28.0
+laser_aim_time = 1.0
+laser_lock_time = 0.45
+laser_fire_time = 0.9
+laser_turn_rate = 1.6
+laser_tick = 0.5

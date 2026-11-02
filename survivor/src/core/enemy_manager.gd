@@ -71,6 +71,8 @@ class E:
 	var state_t := 0.0
 	var dash_dir := Vector2.ZERO
 	var shoot_t := 0.0
+	var laser_t := 0.0
+	var laser_total := 0.0
 	var contact_cd := 0.0
 	var web = null
 	var volley := 0               # boss: volleys fired (spiral replaces every Nth)
@@ -310,6 +312,8 @@ func spawn(def, pos: Vector2, hp_mult: float = 1.0, dmg_mult: float = 1.0):
 	elif String(def.behavior) == "blink":
 		e.state_t = randf_range(BLINK_WAIT_MIN, BLINK_WAIT_MAX)
 	e.shoot_t = randf_range(0.6, maxf(0.7, def.shoot_interval))
+	e.laser_t = 0.0
+	e.laser_total = 0.0
 	e.contact_cd = 0.0
 	e.volley = 0
 	e.spiral_t = 0.0
@@ -557,6 +561,8 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 				move = _blink(e, delta, dir, dist)
 			"ranged":
 				move = _ranged(e, delta, dir, dist)
+			"laser":
+				move = _laser(e, delta, dir, dist)
 			"boss":
 				move = _boss(e, delta, dir, dist)
 			"boss_broker":
@@ -575,6 +581,8 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 		e.contact_cd = 0.75
 		player.take_damage(e.dmg * e.contact_mult, d.height == 1 or d.can_hit_flying, d.display_name, e.pos)
 	# visuals
+	if e.laser_t > 0.0:
+		e.laser_t = maxf(0.0, e.laser_t - delta)
 	var sp := e.sprite
 	sp.position = e.pos + Vector2(0, -9.0 if d.height == 1 else 0.0)
 	var is_blink_vanished: bool = String(d.behavior) == "blink" and e.state == 1
@@ -593,6 +601,15 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 		if e.anim_t >= 1.0:
 			e.anim_t = 0.0
 			sp.frame = randi() % maxi(d.frames, 1)
+	elif String(d.behavior) == "laser":
+		var idle_frames: int = maxi(d.frames - 4, 1)
+		if e.laser_t > 0.0:
+			var windup: float = maxf(float(d.laser_aim_time) + float(d.laser_lock_time), 0.01)
+			var elapsed: float = maxf(e.laser_total - e.laser_t, 0.0)
+			sp.frame = idle_frames + mini(3, int(elapsed / (windup / 4.0)))
+		else:
+			e.anim_t += delta * 8.0 * clampf(e.slow, 0.3, 1.0)
+			sp.frame = int(e.anim_t) % idle_frames
 	else:
 		e.anim_t += delta * 8.0 * clampf(e.slow, 0.3, 1.0)
 		sp.frame = int(e.anim_t) % d.frames
@@ -725,6 +742,34 @@ func _ranged(e: E, delta: float, dir: Vector2, dist: float) -> Vector2:
 	if dist < 130.0:
 		return -dir * e.speed * 0.8
 	return dir.orthogonal() * e.speed * 0.6
+
+
+## Eye laser: kite at beam range, then start a telegraphed LaserBeam. shoot_interval is the
+## minimum time between beam starts; the beam owns aim/lock/fire/fade and damage ticks.
+func _laser(e: E, delta: float, dir: Vector2, dist: float) -> Vector2:
+	e.shoot_t -= delta * e.atk_slow
+	if e.shoot_t <= 0.0 and dist <= float(e.def.laser_length):
+		var beam := LaserBeam.new()
+		beam.max_length = float(e.def.laser_length)
+		beam.beam_width = float(e.def.laser_width)
+		beam.aim_time = float(e.def.laser_aim_time)
+		beam.lock_time = float(e.def.laser_lock_time)
+		beam.fire_time = float(e.def.laser_fire_time)
+		beam.turn_rate = float(e.def.laser_turn_rate)
+		beam.tick = float(e.def.laser_tick)
+		beam.damage = float(e.def.shoot_damage)
+		beam.hits_air = bool(e.def.can_hit_flying)
+		world.add_child(beam)
+		beam.start(world, e)
+		e.laser_total = beam.total_time()
+		e.laser_t = e.laser_total
+		e.anim_t = 0.0
+		e.shoot_t = maxf(float(e.def.shoot_interval), beam.total_time() + 0.25)
+	if dist > 260.0:
+		return dir * e.speed
+	if dist < 170.0:
+		return -dir * e.speed * 0.9
+	return dir.orthogonal() * e.speed * 0.45
 
 
 ## Unique boss: the charger wind-up/dash cycle plus volleys on its shoot timer; enrages at low health.

@@ -1,6 +1,6 @@
 class_name EnemyDef
 extends Resource
-## behavior: chaser | swarm | charger | ranged | boss.  height: 0 ground, 1 air.
+## behavior: chaser | swarm | charger | ranged | laser | boss.  height: 0 ground, 1 air.
 ## Elites (is_elite) are immune to Raise Dead, get a health ring, and announce themselves with a sting.
 
 @export var id: String = ""
@@ -26,6 +26,14 @@ extends Resource
 @export var shoot_interval: float = 0.0
 @export var shoot_speed: float = 0.0
 @export var shoot_damage: float = 0.0
+## Eye laser (behavior "laser"): beam damage = shoot_damage, time between beam starts = shoot_interval.
+@export var laser_length: float = 520.0
+@export var laser_width: float = 28.0
+@export var laser_aim_time: float = 1.0
+@export var laser_lock_time: float = 0.45
+@export var laser_fire_time: float = 0.9
+@export var laser_turn_rate: float = 1.6
+@export var laser_tick: float = 0.5
 ## Unique boss events (Black Market): boss_time is the run second it arrives (0 = not a boss), once per run.
 ## boss_unlock is the Meta unlock granted when it dies ("black_market"). coin_drop is a guaranteed coin jackpot
 ## (0 = elites drop a default coin shower, everything else rolls the luck-scaled chance).
