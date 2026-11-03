@@ -127,3 +127,27 @@ static func intercept_segment(world, from: Vector2, to: Vector2, radius: float, 
         var pos := from + seg * (float(i) / float(steps))
         total += world.projectiles.intercept(pos, radius, mode)
     return total
+
+
+## Spider venom stacks live on the enemy mark so Fangs and Webs share one status.
+## EnemyManager ticks the mark's `t` down and erases it when it expires.
+static func venom_stacks(e) -> int:
+    if e == null or not e.alive:
+        return 0
+    var m = e.marks.get("venom", null)
+    if m is Dictionary:
+        return int((m as Dictionary).get("stacks", 0))
+    return 0
+
+
+static func venom_add(e, amount: int, max_stacks: int, seconds: float) -> int:
+    if e == null or not e.alive or amount <= 0:
+        return 0
+    var n: int = mini(max_stacks, venom_stacks(e) + amount)
+    e.marks["venom"] = {"t": seconds, "src": "venom", "stacks": n}
+    return n
+
+
+static func venom_clear(e) -> void:
+    if e != null:
+        e.marks.erase("venom")

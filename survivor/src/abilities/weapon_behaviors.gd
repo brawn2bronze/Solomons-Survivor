@@ -1198,7 +1198,16 @@ class MeleeSwipe extends Ability:
 
 # =============================================================================================== Spider
 class MeleeBite extends Ability:
+    var hnr_stacks := 0
+    var hnr_t := 0.0
+    var still_t := 0.0
+    var ambush_hidden := false
+    var zip_cd := 0.0
+    var spread_t := 0.0
+    var clouds: Array = []
+
     func update(delta: float) -> void:
+        _tick_evo(delta)
         t -= delta
         if t > 0.0:
             return
@@ -1208,16 +1217,46 @@ class MeleeBite extends Ability:
             t = 0.03
             return
         t = float(p["cooldown"]) * cd()
+        var hit_mult := 1.0
+        var ambush_proc := false
+        if has_evo("ambush") and ambush_hidden:
+            hit_mult *= float(evo_param("ambush", "mult", 3.0))
+            ambush_proc = true
+            _ambush_reveal()
+        if has_evo("pounce") and nth("pounce", maxi(1, int(evo_param("pounce", "every", 4)))):
+            hit_mult *= float(evo_param("pounce", "mult", 2.0))
+            _pounce(tgt)
         var origin := player.global_position + Vector2(0, -10)
         var dir: Vector2 = (tgt.pos - origin).normalized()
         var hits: Array[EnemyManager.E] = world().enemies.query_arc(origin, dir, reach, deg_to_rad(80.0))
         var paralysed := 0
         for e in hits:
-            world().enemies.damage(e, dmg(), dir, 40.0, Color(0.85, 0.5, 1.0))
-            if randf() < float(p["paralysis_chance"]):
+            if has_evo("lethal_dose") and EvoPrims.venom_stacks(e) >= int(evo_param("lethal_dose", "stacks", 5)):
+                var pct := float(evo_param("lethal_dose", "pct", 0.4))
+                if e.is_elite:
+                    pct = float(evo_param("lethal_dose", "pct_elite", 0.15))
+                if float(e.def.boss_time) > 0.0:
+                    pct = float(evo_param("lethal_dose", "pct_boss", 0.04))
+                EvoPrims.venom_clear(e)
+                world().enemies.damage(e, maxf(1.0, e.hp * pct), dir, 40.0, Color(0.45, 1.0, 0.35), "fangs_lethal")
+            world().enemies.damage(e, dmg(hit_mult), dir, 40.0, Color(0.85, 0.5, 1.0))
+            if has_evo("neurotoxin"):
+                var max_stacks: int = maxi(1, int(evo_param("neurotoxin", "max_stacks", 5)))
+                var stacks: int = EvoPrims.venom_add(e, 1, max_stacks, float(evo_param("neurotoxin", "duration", 6.0)))
+                world().fx.emit(e.pos + Vector2(0, -10), Vector2(0, -24), 0.35, 3.0, Color(0.45, 1.0, 0.35), 1, 2.0)
+                if stacks >= max_stacks and not has_evo("lethal_dose"):
+                    EvoPrims.venom_clear(e)
+                    world().enemies.stun(e, float(evo_param("neurotoxin", "paralysis", 1.5)))
+                    paralysed += 1
+                    world().fx.emit(e.pos + Vector2(0, -12), Vector2.ZERO, 0.35, 10.0, Color(0.4, 1.0, 0.35), 1, 0.0)
+            elif randf() < float(p["paralysis_chance"]):
                 world().enemies.stun(e, float(p["paralysis_time"]))
                 paralysed += 1
                 world().fx.emit(e.pos + Vector2(0, -12), Vector2.ZERO, 0.35, 10.0, Color(1.0, 0.95, 0.4), 1, 0.0)
+        if has_evo("hit_and_run"):
+            _hnr_bite()
+        if ambush_proc:
+            _ambush_burst(tgt.pos)
         var ang := dir.angle()
         for s in [-1.0, 1.0]:
             var a: float = ang + s * 0.22
@@ -1228,6 +1267,135 @@ class MeleeBite extends Ability:
         if paralysed > 0:
             Game.shake(1.5)
         player.impulse(dir * 90.0)
+
+    func on_kill(e) -> void:
+        if not has_evo("toxic_cloud") or EvoPrims.venom_stacks(e) <= 0:
+            return
+        var r := float(evo_param("toxic_cloud", "radius", 55.0))
+        var life := float(evo_param("toxic_cloud", "life", 4.0))
+        world().projectiles.spawn_trap_zone(e.pos, r, 0.0, life, {"color": Color(0.4, 0.95, 0.35), "tick_interval": 0.5, "slow_mult": 0.9, "slow_time": 0.5, "src": "toxic_cloud"})
+        world().fx.ring(e.pos, 2.0, r, 0.3, Color(0.4, 1.0, 0.35), 2.0)
+        clouds.append({"pos": e.pos, "r": r, "t": life, "tick": 0.0})
+
+    func _tick_evo(delta: float) -> void:
+        if hnr_t > 0.0:
+            hnr_t -= delta
+            if hnr_t <= 0.0:
+                hnr_stacks = 0
+        if has_evo("ambush"):
+            if player.is_moving():
+                still_t = 0.0
+                if ambush_hidden:
+                    _ambush_reveal()
+            else:
+                still_t += delta
+                if still_t >= float(evo_param("ambush", "still_time", 1.0)) and not ambush_hidden:
+                    ambush_hidden = true
+                    player.sprite.self_modulate.a = 0.35
+                    world().fx.emit(player.global_position + Vector2(0, -12), Vector2.ZERO, 0.4, 8.0, Color(0.85, 0.6, 1.0), 1, 0.0)
+        elif ambush_hidden:
+            _ambush_reveal()
+        if has_evo("silk_zip"):
+            if zip_cd > 0.0:
+                zip_cd -= delta
+            if zip_cd <= 0.0:
+                _silk_zip()
+        if has_evo("spreading_venom"):
+            spread_t -= delta
+            if spread_t <= 0.0:
+                spread_t = maxf(0.2, float(evo_param("spreading_venom", "interval", 1.0)))
+                _spread_venom()
+        if not clouds.is_empty():
+            _tick_clouds(delta)
+
+    func _pounce(tgt: EnemyManager.E) -> void:
+        var start := player.global_position
+        var to: Vector2 = tgt.pos - start
+        if to.length() < 1.0:
+            return
+        var dist := float(evo_param("pounce", "distance", 90.0))
+        var end := start + to.normalized() * minf(dist, maxf(0.0, to.length() - 14.0))
+        player.blink_to(end, float(evo_param("pounce", "invuln", 0.2)))
+        world().fx.ring(end, 3.0, 16.0, 0.2, Color(0.9, 0.6, 1.0), 2.0)
+        Audio.sfx("fang_bite", -10.0, 1.35)
+
+    func _hnr_bite() -> void:
+        hnr_stacks += 1
+        hnr_t = float(evo_param("hit_and_run", "duration", 1.0))
+        var add := minf(float(evo_param("hit_and_run", "cap", 0.5)), float(hnr_stacks) * float(evo_param("hit_and_run", "per_bite", 0.15)))
+        player.add_buff("spider_hit_and_run", hnr_t, {}, {"move_speed": 1.0 + add})
+
+    func _ambush_reveal() -> void:
+        ambush_hidden = false
+        still_t = 0.0
+        player.sprite.self_modulate.a = 1.0
+
+    func _ambush_burst(pos: Vector2) -> void:
+        var r := float(evo_param("ambush", "burst_radius", 50.0))
+        var hold := float(evo_param("ambush", "paralysis", 1.0))
+        for e in world().enemies.query_circle(pos, r):
+            world().enemies.stun(e, hold)
+        world().fx.ring(pos, 4.0, r, 0.3, Color(0.85, 0.6, 1.0), 2.0)
+
+    func _silk_zip() -> void:
+        var reach := float(evo_param("silk_zip", "range", 300.0))
+        var best: EnemyManager.E = null
+        var best_d := -1.0
+        for e in world().enemies.query_circle(player.global_position, reach):
+            if not e.alive:
+                continue
+            var d: float = e.pos.distance_to(player.global_position)
+            if d > best_d:
+                best_d = d
+                best = e
+        if best == null:
+            return
+        zip_cd = float(evo_param("silk_zip", "cooldown", 6.0))
+        var from := player.global_position + Vector2(0, -10)
+        var width := float(evo_param("silk_zip", "width", 20.0))
+        EvoPrims.segment_hit(world(), from, best.pos, width, dmg(float(evo_param("silk_zip", "mult", 1.0))), Vector2.ZERO, 0.0, "fangs_zip")
+        world().fx.beam_between(from, best.pos, width * 0.35, 0.2, Color(0.9, 0.9, 1.0), 2.0)
+        var dir: Vector2 = (best.pos - player.global_position).normalized()
+        player.blink_to(best.pos - dir * 16.0, 0.0)
+        Audio.sfx("fang_bite", -8.0, 1.2)
+
+    func _spread_venom() -> void:
+        var radius := float(evo_param("spreading_venom", "radius", 50.0))
+        var cap := maxi(1, int(evo_param("spreading_venom", "max_infected", 6)))
+        var max_stacks := maxi(1, int(evo_param("neurotoxin", "max_stacks", 5)))
+        var seconds := float(evo_param("neurotoxin", "duration", 6.0))
+        var given: Dictionary = {}
+        var passed := 0
+        for src in world().enemies.active:
+            if passed >= cap:
+                break
+            if not src.alive or EvoPrims.venom_stacks(src) <= 0:
+                continue
+            for e in world().enemies.query_circle(src.pos, radius):
+                if e == src or not e.alive or given.has(e.uid):
+                    continue
+                if EvoPrims.venom_stacks(e) >= max_stacks:
+                    continue
+                given[e.uid] = true
+                EvoPrims.venom_add(e, 1, max_stacks, seconds)
+                world().fx.emit(e.pos + Vector2(0, -10), Vector2(0, -20), 0.3, 3.0, Color(0.45, 1.0, 0.35), 1, 2.0)
+                passed += 1
+                if passed >= cap:
+                    break
+
+    func _tick_clouds(delta: float) -> void:
+        var max_stacks := maxi(1, int(evo_param("neurotoxin", "max_stacks", 5)))
+        var seconds := float(evo_param("neurotoxin", "duration", 6.0))
+        for i in range(clouds.size() - 1, -1, -1):
+            var c: Dictionary = clouds[i]
+            c["t"] = float(c["t"]) - delta
+            c["tick"] = float(c["tick"]) - delta
+            if float(c["tick"]) <= 0.0:
+                c["tick"] = 0.5
+                for e in world().enemies.query_circle(c["pos"], float(c["r"])):
+                    EvoPrims.venom_add(e, 1, max_stacks, seconds)
+            if float(c["t"]) <= 0.0:
+                clouds.remove_at(i)
 
 
 # =============================================================================================== Wizard

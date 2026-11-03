@@ -39,6 +39,12 @@ const READY := {
 	# beasts_roar (Roar)
 	"spiked_hide": true, "warcry_shockwave": true, "armored_charge": true, "outnumbered": true,
 	"thundering_hooves": true, "bulldozer": true, "last_stand": true, "armor_burst": true,
+	# fangs (MeleeBite)
+	"pounce": true, "hit_and_run": true, "silk_zip": true, "ambush": true,
+	"neurotoxin": true, "spreading_venom": true, "toxic_cloud": true, "lethal_dose": true,
+	# webs (Web)
+	"home_turf": true, "silk_tethers": true, "slingshot_web": true, "collapsing_web": true,
+	"wrapped_prey": true, "egg_sacs": true, "feast": true, "venom_weave": true,
 }
 
 static func is_ready(id: String) -> bool:

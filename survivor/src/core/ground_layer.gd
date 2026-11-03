@@ -290,6 +290,21 @@ func _decal(d: Dictionary) -> void:
                     pts.append(pos + Vector2.from_angle(a2) * rr)
                 draw_polyline(pts, col, 1.0)
             draw_circle(pos, r, Color(0.9, 0.9, 1.0, 0.05))
+            var teths: Array = d.get("tethers", [])
+            for t in teths:
+                if t != null and t.alive:
+                    draw_line(pos, t.pos, Color(0.86, 0.86, 1.0, 0.5), 1.0)
+                    draw_circle(t.pos, 2.0, Color(0.92, 0.92, 1.0, 0.65))
+        "egg_sac":
+            var et: float = float(d.get("t", 0.0))
+            var eh: float = maxf(0.1, float(d.get("hatch", 0.6)))
+            var ek: float = clampf(et / eh, 0.0, 1.0)
+            var ea: float = 0.9 - 0.45 * ek
+            draw_circle(pos + Vector2(0, 2), 5.0, Color(0, 0, 0, 0.25))
+            draw_circle(pos, 6.0 + sin(_time * 7.0) * 1.0, Color(0.85, 0.82, 0.95, 0.3 * ea))
+            draw_arc(pos, 7.0, 0.0, TAU, 16, Color(0.95, 0.92, 1.0, ea), 1.5)
+            for ei in 3:
+                draw_circle(pos + Vector2.from_angle(TAU * float(ei) / 3.0 + _time * 1.5) * 3.0, 1.8, Color(0.65, 0.5, 0.9, ea))
         "radiant_road":
             var rt: float = float(d.get("t", 0.0))
             var rlife: float = float(d.get("life", 3.0))

@@ -1173,55 +1173,253 @@ class AstralClone extends Ability:
 
 # =============================================================================================== Spider webs
 class Web extends Ability:
-    var web: Dictionary = {}
-    var caught: Dictionary = {}
+    var webs: Array = []
+    var sacs: Array = []
+    var spiders: Array = []
+    var was_on_web := false
+    var sling_cd := 0.0
 
     func on_ready() -> void:
         t = 1.5
 
     func update(delta: float) -> void:
-        if not web.is_empty():
-            web["t"] = float(web["t"]) + delta
-            var pos: Vector2 = web["pos"]
-            var r := float(p["radius"]) * player.stat("area")
-            web["r"] = r
-            # Intentional exception: webs catch flying enemies too.
-            for e in world().enemies.query_circle(pos, r):
-                world().enemies.slow(e, float(p["slow"]), 0.35)
-                if not caught.has(e.uid):
-                    caught[e.uid] = true
-                    world().fx.emit(e.pos, Vector2.ZERO, 0.2, 6.0, Color(0.9, 0.9, 1.0), 1, 0.0)
-            web["load"] = float(caught.size()) / maxf(1.0, float(p["capacity"]))
-            if caught.size() >= int(round(float(p["capacity"]))) or float(web["t"]) >= float(p["lifetime"]):
-                _break()
-            return
-        t -= delta
-        if t > 0.0:
-            return
+        if sling_cd > 0.0:
+            sling_cd -= delta
+        for i in range(webs.size() - 1, -1, -1):
+            _tick_web(webs[i], delta)
+            if bool((webs[i] as Dictionary).get("dead", false)):
+                webs.remove_at(i)
+        _tick_sacs(delta)
+        _tick_spiders(delta)
+        _tick_player_web()
+        if webs.size() < _max_webs():
+            t -= delta
+            if t > 0.0:
+                return
+            _place()
+        else:
+            t = 0.2
+
+    func _max_webs() -> int:
+        if has_evo("home_turf"):
+            return maxi(1, int(evo_param("home_turf", "max_webs", 2)))
+        return 1
+
+    func _place() -> void:
         var tgt: EnemyManager.E = world().enemies.nearest(player.global_position, 300.0, {})
         if tgt == null:
             t = 0.2
             return
         var spot: Vector2 = player.global_position.lerp(tgt.pos, 0.6)
-        web = {"kind": "web", "pos": spot, "r": float(p["radius"]), "t": 0.0, "load": 0.0, "dead": false}
-        caught.clear()
-        world().add_decal(web)
+        var w := {"kind": "web", "pos": spot, "r": float(p["radius"]), "t": 0.0, "load": 0.0, "dead": false, "caught": {}, "wrapped": false, "venom_t": 0.0, "tethers": []}
+        webs.append(w)
+        world().add_decal(w)
         world().fx.ring(spot, 4.0, float(p["radius"]), 0.3, Color(0.9, 0.9, 1.0), 2.0)
         Audio.sfx("fang_bite", -8.0, 0.6)
-
-    func _break() -> void:
-        world().fx.ring(web["pos"], 4.0, float(web["r"]) * 1.1, 0.3, Color(0.9, 0.9, 1.0), 2.0)
-        for i in 12:
-            world().fx.emit(web["pos"] + Vector2.from_angle(randf() * TAU) * randf_range(0.0, float(web["r"])), Vector2.from_angle(randf() * TAU) * 40.0, 0.5, 2.0, Color(0.9, 0.9, 1.0), 2, 3.0)
-        web["dead"] = true
-        web = {}
-        caught.clear()
+        if has_evo("silk_tethers"):
+            _setup_tethers(w)
         t = float(p["interval"]) * cd()
 
+    func _tick_web(w: Dictionary, delta: float) -> void:
+        w["t"] = float(w["t"]) + delta
+        var pos: Vector2 = w["pos"]
+        var r := float(p["radius"]) * player.stat("area")
+        w["r"] = r
+        var caught: Dictionary = w["caught"]
+        # Intentional exception: webs catch flying enemies too.
+        for e in world().enemies.query_circle(pos, r):
+            world().enemies.slow(e, float(p["slow"]), 0.35)
+            if not caught.has(e.uid):
+                caught[e.uid] = e
+                world().fx.emit(e.pos, Vector2.ZERO, 0.2, 6.0, Color(0.9, 0.9, 1.0), 1, 0.0)
+                if has_evo("wrapped_prey") and not bool(w.get("wrapped", false)):
+                    _wrap_prey(w)
+        if has_evo("venom_weave"):
+            w["venom_t"] = float(w["venom_t"]) - delta
+            if float(w["venom_t"]) <= 0.0:
+                w["venom_t"] = maxf(0.1, float(evo_param("venom_weave", "tick", 0.5)))
+                var max_stacks := maxi(1, int(evo_param("neurotoxin", "max_stacks", 5)))
+                var seconds := float(evo_param("neurotoxin", "duration", 6.0))
+                for e in world().enemies.query_circle(pos, r):
+                    EvoPrims.venom_add(e, 1, max_stacks, seconds)
+                world().fx.emit(pos, Vector2(0, -16), 0.4, 4.0, Color(0.45, 1.0, 0.35), 1, 2.0)
+        if has_evo("silk_tethers"):
+            _tick_tethers(w, delta)
+        w["load"] = float(caught.size()) / maxf(1.0, float(p["capacity"]))
+        if caught.size() >= int(round(float(p["capacity"]))) or float(w["t"]) >= float(p["lifetime"]):
+            _break(w)
+
+    func _wrap_prey(w: Dictionary) -> void:
+        var best: EnemyManager.E = null
+        for e in w["caught"].values():
+            if e is EnemyManager.E and e.alive and (best == null or e.max_hp > best.max_hp):
+                best = e
+        if best == null:
+            return
+        w["wrapped"] = true
+        var hold := float(evo_param("wrapped_prey", "hold", 1.2))
+        world().enemies.stun(best, hold)
+        world().enemies.mark(best, "vulnerable", hold, "web", {"taken": float(evo_param("wrapped_prey", "taken", 1.3))})
+        world().fx.ring(best.pos, 3.0, 18.0, 0.3, Color(0.95, 0.95, 1.0), 2.0)
+
+    func _setup_tethers(w: Dictionary) -> void:
+        var count := maxi(1, int(evo_param("silk_tethers", "strands", 6)))
+        var leash := float(w["r"]) * 2.5
+        var list: Array = world().enemies.query_circle(w["pos"], leash)
+        list.sort_custom(func(a, b): return a.pos.distance_to(w["pos"]) > b.pos.distance_to(w["pos"]))
+        var out: Array = []
+        for e in list:
+            if e.alive:
+                out.append(e)
+                if out.size() >= count:
+                    break
+        w["tethers"] = out
+
+    func _tick_tethers(w: Dictionary, delta: float) -> void:
+        var drag := float(evo_param("silk_tethers", "drag_px", 40.0))
+        var leash := float(w["r"]) * 2.5
+        var alive: Array = []
+        for e in w["tethers"]:
+            if e is EnemyManager.E and e.alive:
+                alive.append(e)
+                world().enemies.pull(e, w["pos"], leash, drag * 8.0 * delta, 0.0)
+        w["tethers"] = alive
+
+    func _break(w: Dictionary) -> void:
+        if bool(w.get("dead", false)):
+            return
+        var pos: Vector2 = w["pos"]
+        var r: float = float(w["r"])
+        world().fx.ring(pos, 4.0, r * 1.1, 0.3, Color(0.9, 0.9, 1.0), 2.0)
+        for i in 12:
+            world().fx.emit(pos + Vector2.from_angle(randf() * TAU) * randf_range(0.0, r), Vector2.from_angle(randf() * TAU) * 40.0, 0.5, 2.0, Color(0.9, 0.9, 1.0), 2, 3.0)
+        var caught: Dictionary = w["caught"]
+        if has_evo("collapsing_web"):
+            var mult := float(evo_param("collapsing_web", "mult", 2.0))
+            var cocoon := float(evo_param("collapsing_web", "cocoon", 1.0))
+            for e in caught.values():
+                if e is EnemyManager.E and e.alive:
+                    world().enemies.stun(e, cocoon)
+                    world().enemies.damage(e, _passive_dmg(mult), e.pos - pos, 80.0, Color(0.85, 0.85, 1.0), "collapsing_web")
+            world().fx.ring(pos, r * 0.5, r, 0.35, Color(0.85, 0.85, 1.0), 3.0)
+        if has_evo("feast"):
+            var n := caught.size()
+            if n > 0:
+                var heal_cap := float(evo_param("feast", "heal_cap", 0.2)) * player.max_hp
+                var heal_amt := minf(heal_cap, float(evo_param("feast", "heal_per", 0.03)) * player.max_hp * float(n))
+                player.heal(heal_amt)
+                player.add_buff("spider_feast", float(evo_param("feast", "speed_time", 3.0)), {}, {"move_speed": 1.0 + float(evo_param("feast", "speed", 0.2))})
+                world().fx.float_text(pos + Vector2(0, -16), "+%d" % int(round(heal_amt)), Color(0.5, 1.0, 0.55))
+        w["dead"] = true
+        w["tethers"] = []
+        t = float(p["interval"]) * cd()
+
+    func _tick_player_web() -> void:
+        var on_web := false
+        for w in webs:
+            if bool(w.get("dead", false)):
+                continue
+            var pos: Vector2 = w["pos"]
+            if player.global_position.distance_to(pos) <= float(w["r"]):
+                on_web = true
+                break
+        if on_web and has_evo("home_turf"):
+            player.add_buff("spider_home_turf", 0.15, {}, {"move_speed": 1.0 + float(evo_param("home_turf", "speed_bonus", 0.3))})
+        if on_web and not was_on_web and has_evo("slingshot_web") and sling_cd <= 0.0:
+            var launch := float(evo_param("slingshot_web", "launch", 150.0))
+            var dir: Vector2 = player.move_input.normalized() if player.move_input.length() > 0.1 else player.last_dir
+            sling_cd = float(evo_param("slingshot_web", "cooldown", 3.0))
+            player.start_dash(dir, launch, maxf(400.0, launch / 0.15), {"invuln": true, "color": Color(0.9, 0.9, 1.0)})
+            player.invuln = maxf(player.invuln, float(evo_param("slingshot_web", "invuln", 0.2)))
+            world().fx.ring(player.global_position, 3.0, 24.0, 0.25, Color(0.9, 0.9, 1.0), 2.0)
+        was_on_web = on_web
+
+    func on_kill(e) -> void:
+        if not has_evo("egg_sacs"):
+            return
+        if _web_at(e.pos).is_empty():
+            return
+        var sac := {"kind": "egg_sac", "pos": e.pos, "t": 0.0, "hatch": 0.6, "dead": false}
+        sacs.append(sac)
+        world().add_decal(sac)
+        world().fx.ring(e.pos, 2.0, 14.0, 0.25, Color(0.85, 0.8, 1.0), 2.0)
+
+    func _web_at(pos: Vector2) -> Dictionary:
+        for w in webs:
+            if bool(w.get("dead", false)):
+                continue
+            var wp: Vector2 = w["pos"]
+            if pos.distance_to(wp) <= float(w["r"]):
+                return w
+        return {}
+
+    func _tick_sacs(delta: float) -> void:
+        var max_alive := maxi(0, int(evo_param("egg_sacs", "max_alive", 6)))
+        var per_sac := maxi(1, int(evo_param("egg_sacs", "spiderlings", 2)))
+        for i in range(sacs.size() - 1, -1, -1):
+            var s: Dictionary = sacs[i]
+            s["t"] = float(s["t"]) + delta
+            if float(s["t"]) < float(s["hatch"]):
+                continue
+            var room: int = max_alive - spiders.size()
+            var n: int = mini(per_sac, maxi(0, room))
+            for k in n:
+                _spawn_spiderling(s["pos"] + Vector2.from_angle(randf() * TAU) * randf_range(4.0, 14.0))
+            s["dead"] = true
+            sacs.remove_at(i)
+
+    func _spawn_spiderling(pos: Vector2) -> void:
+        var s := Sprite2D.new()
+        s.texture = DB.texture("res://art/enemies/spider_enemy.png")
+        s.hframes = 6
+        s.offset = Vector2(0, -16)
+        s.scale = Vector2(0.55, 0.55)
+        s.modulate = Color(0.75, 0.55, 1.0, 0.85)
+        s.global_position = pos
+        world().actors.add_child(s)
+        spiders.append({"sp": s, "pos": pos, "life": float(evo_param("egg_sacs", "life", 6.0)), "speed": 115.0, "dmg": _passive_dmg(0.5), "cd": 0.0, "anim": randf() * 4.0, "rad": 7.0})
+        world().fx.emit(pos, Vector2(0, -18), 0.35, 3.0, Color(0.7, 0.5, 1.0), 1, 2.0)
+
+    func _tick_spiders(delta: float) -> void:
+        for i in range(spiders.size() - 1, -1, -1):
+            var m: Dictionary = spiders[i]
+            m["life"] = float(m["life"]) - delta
+            m["cd"] = float(m["cd"]) - delta
+            m["anim"] = float(m["anim"]) + delta * 10.0
+            var pos: Vector2 = m["pos"]
+            var tgt: EnemyManager.E = world().enemies.nearest(pos, 280.0, {})
+            var dest: Vector2 = player.global_position + Vector2(cos(float(m["anim"]) * 0.2) * 42.0, sin(float(m["anim"]) * 0.2) * 26.0)
+            if tgt != null:
+                dest = tgt.pos
+            var to: Vector2 = dest - pos
+            if to.length() > 3.0:
+                pos += to.normalized() * float(m["speed"]) * delta
+            m["pos"] = pos
+            if tgt != null and float(m["cd"]) <= 0.0 and pos.distance_to(tgt.pos) < float(m["rad"]) + tgt.radius + 4.0:
+                m["cd"] = 0.5
+                world().enemies.damage(tgt, float(m["dmg"]), tgt.pos - pos, 50.0, Color(0.7, 0.5, 1.0))
+            var sp: Sprite2D = m["sp"]
+            sp.global_position = pos
+            sp.frame = int(m["anim"]) % 6
+            sp.flip_h = to.x > 0.0
+            sp.modulate.a = clampf(float(m["life"]) * 1.5, 0.0, 0.85)
+            if float(m["life"]) <= 0.0:
+                world().fx.ring(pos, 2.0, 16.0, 0.25, Color(0.7, 0.5, 1.0), 2.0)
+                sp.queue_free()
+                spiders.remove_at(i)
+
+    func _passive_dmg(mult: float) -> float:
+        if player.weapon != null:
+            return player.weapon.dmg(mult)
+        return 20.0 * player.stat("damage") * mult
+
     func hud_line() -> String:
-        if web.is_empty():
+        if webs.is_empty():
             return "%ds" % maxi(0, ceili(t))
-        return "%d/%d" % [caught.size(), int(round(float(p["capacity"])))]
+        var total := 0
+        for w in webs:
+            total += (w["caught"] as Dictionary).size()
+        return "%d/%d" % [total, int(round(float(p["capacity"]))) * webs.size()]
 
 
 # =============================================================================================== Minotaur roar
