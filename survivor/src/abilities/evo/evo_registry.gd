@@ -45,6 +45,12 @@ const READY := {
 	# webs (Web)
 	"home_turf": true, "silk_tethers": true, "slingshot_web": true, "collapsing_web": true,
 	"wrapped_prey": true, "egg_sacs": true, "feast": true, "venom_weave": true,
+	# screech (Screech)
+	"echolocation": true, "gale_wings": true, "shatterpoint": true, "deafening_wail": true,
+	"harmonic_fan": true, "parting_shot": true, "flock_chorus": true, "perfect_pitch": true,
+	# aerial_strike (Swoop)
+	"talon_rake": true, "hunters_focus": true, "shadow_drop": true, "rending_chain": true,
+	"tailwind": true, "feather_decoys": true, "high_altitude": true, "whirlwind_wake": true,
 }
 
 static func is_ready(id: String) -> bool:

@@ -1,10 +1,10 @@
 9cad1ddce9e5a63143ba340c9520626b
-::res://::1793635613
+::res://::1793721751
 export_presets.cfg::TextFile::-1::1792288550::0::1::::<><><>0<>0<><>::
 icon.png::CompressedTexture2D::6245139726023240101::1792289320::1792289907::1::::<><><>0<>0<>1a63d91eb571776029236393ce1dd128<>res://.godot/imported/icon.png-487276ed1e3a0c39cad0279d744ee560.ctex::
 laser-beam.png::CompressedTexture2D::6864048316972971198::1793546690::1793546918::1::::<><><>0<>0<>d14ae1404f21e36e3bb3ec68fa4e28de<>res://.godot/imported/laser-beam.png-1726107120f5d7204c193382d5d7791a.ctex::
 main.tscn::PackedScene::2938443140522804505::1790766811::0::1::::<><><>0<>0<><>::uid://6jtdawkky3rj::::res://src/main.gd
-workbench.md::TextFile::-1::1793581764::0::1::::<><><>0<>0<><>::
+workbench.md::TextFile::-1::1793721538::0::1::::<><><>0<>0<><>::
 ::res://art/::1791324102
 ::res://art/characters/::1791587612
 cowboy.png::CompressedTexture2D::4143901328536151978::1790906761::1790906819::1::::<><><>0<>0<>e1bcabe2c4e6271b463cce6004a62f16<>res://.godot/imported/cowboy.png-77df84f657439c04c889dfe849642a01.ctex::
@@ -225,7 +225,7 @@ rent_pickup_shamir.tres::Resource/MarketItemDef::-1::1791850562::0::1::::<><><>0
 rent_pickup_shamir_tooth.tres::Resource/MarketItemDef::-1::1791843232::0::1::::<><><>0<>0<><>::res://data/defs/market_item_def.gd
 rent_pickup_shurikens.tres::Resource/MarketItemDef::-1::1791323613::0::1::::<><><>0<>0<><>::res://data/defs/market_item_def.gd
 ::res://data/passives/::1791153276
-aerial_strike.tres::Resource/PassiveDef::-1::1792522100::0::1::::<><><>0<>0<><>::res://data/defs/passive_def.gd
+aerial_strike.tres::Resource/PassiveDef::-1::1793721400::0::1::::<><><>0<>0<><>::res://data/defs/passive_def.gd
 astral_projection.tres::Resource/PassiveDef::-1::1793125946::0::1::::<><><>0<>0<><>::res://data/defs/passive_def.gd
 beasts_roar.tres::Resource/PassiveDef::-1::1793223431::0::1::::<><><>0<>0<><>::res://data/defs/passive_def.gd
 candy_trail.tres::Resource/PassiveDef::-1::1791152482::0::1::::<><><>0<>0<><>::res://data/defs/passive_def.gd
@@ -271,7 +271,7 @@ pickup_shamir.tres::Resource/WeaponDef::-1::1792025048::0::1::::<><><>0<>0<><>::
 pickup_shamir_tooth.tres::Resource/WeaponDef::-1::1792258074::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
 pickup_shurikens.tres::Resource/WeaponDef::-1::1791150532::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
 pumpkin_hurl.tres::Resource/WeaponDef::-1::1791152474::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
-screech.tres::Resource/WeaponDef::-1::1792522100::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
+screech.tres::Resource/WeaponDef::-1::1793721400::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
 six_shooter.tres::Resource/WeaponDef::-1::1792521056::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
 skull_summon.tres::Resource/WeaponDef::-1::1792522101::0::1::::<><><>0<>0<><>::res://data/defs/weapon_def.gd
 ::res://docs/::1792519648
@@ -282,11 +282,11 @@ main.gd::GDScript::2195592567264210395::1792281172::0::1::::<>Node<><>0<>0<><>::
 ::res://src/abilities/::1793024265
 ability.gd::GDScript::110214310470197856::1793222943::0::1::::Ability<>RefCounted<><>0<>0<><>::
 evo_prims.gd::GDScript::8812757589501687554::1793581342::0::1::::EvoPrims<>RefCounted<><>0<>0<><>::
-passive_behaviors.gd::GDScript::3650433652753120876::1793581530::0::1::::PassiveBehaviors<>RefCounted<><>0<>0<><>::
-weapon_behaviors.gd::GDScript::5628544459023254683::1793581391::0::1::::WeaponBehaviors<>RefCounted<><>0<>0<><>::
+passive_behaviors.gd::GDScript::3650433652753120876::1793721464::0::1::::PassiveBehaviors<>RefCounted<><>0<>0<><>::
+weapon_behaviors.gd::GDScript::5628544459023254683::1793721230::0::1::::WeaponBehaviors<>RefCounted<><>0<>0<><>::
 ::res://src/abilities/evo/::1793024265
 evo_module.gd::GDScript::8040728020100750441::1792609772::0::1::::EvoModule<>RefCounted<><>0<>0<><>::
-evo_registry.gd::GDScript::5862046950689946561::1793581643::0::1::::EvoRegistry<>RefCounted<><>0<>0<><>::
+evo_registry.gd::GDScript::5862046950689946561::1793721357::0::1::::EvoRegistry<>RefCounted<><>0<>0<><>::
 flailing_whip_evo.gd::GDScript::6620826279413768886::1792529002::0::1::::WhipEvo<>RefCounted<><>0<>0<><>::
 flash_bombs_evo.gd::GDScript::5798402501717845872::1792609796::0::1::::StunPulseEvo<>RefCounted<><>0<>0<><>::
 hand_cannon_evo.gd::GDScript::2120812272935080212::1792681814::0::1::::HandCannonEvo<>RefCounted<><>0<>0<><>::

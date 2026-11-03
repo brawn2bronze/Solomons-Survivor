@@ -1716,8 +1716,19 @@ class ChainLightning extends Ability:
 class Screech extends Ability:
     var queued := 0
     var gap_t := 0.0
+    var volley_i := 0
+    var volley_total := 0
+    var pitch_stacks := 0
+    var wail_t := -1.0
+    var wail_charge := 0.0
+    var wail_dir := Vector2.RIGHT
+    var chorus_t := -1.0
+    var chorus_life := 0.0
+    var wingmen: Array = []
+    var gale_waves: Array = []
 
     func update(delta: float) -> void:
+        _evo_update(delta)
         if queued > 0:
             gap_t -= delta
             if gap_t <= 0.0:
@@ -1734,19 +1745,204 @@ class Screech extends Ability:
             return
         t = float(p["cooldown"]) * cd()
         queued = maxi(1, int(round(float(p["consecutive"]))))
+        volley_total = queued
+        volley_i = 0
+        if has_evo("perfect_pitch"):
+            var per := float(evo_param("perfect_pitch", "per_volley", 0.2))
+            var cap := float(evo_param("perfect_pitch", "cap", 1.0))
+            if per > 0.0:
+                pitch_stacks = mini(int(round(cap / per)), pitch_stacks + 1)
         gap_t = 0.0
+
+    func on_player_hurt(_amount) -> void:
+        pitch_stacks = 0
+
+    func _evo_update(delta: float) -> void:
+        if has_evo("gale_wings"):
+            for i in range(gale_waves.size() - 1, -1, -1):
+                var w: Dictionary = gale_waves[i]
+                w["t"] = float(w["t"]) - delta
+                if float(w["t"]) <= 0.0:
+                    gale_waves.remove_at(i)
+                    continue
+                var wp: Vector2 = Vector2(w["pos"]) + Vector2(w["dir"]) * float(w["speed"]) * delta
+                w["pos"] = wp
+                world().projectiles.intercept(wp, float(w["r"]), "destroy")
+        if has_evo("deafening_wail"):
+            if wail_t < 0.0:
+                wail_t = float(evo_param("deafening_wail", "cooldown", 8.0))
+            if wail_charge > 0.0:
+                wail_charge -= delta
+                if wail_charge <= 0.0:
+                    _wail_fire()
+            else:
+                wail_t -= delta
+                if wail_t <= 0.0:
+                    var rng := float(evo_param("deafening_wail", "range", 260.0)) * player.stat("area")
+                    var wtgt: EnemyManager.E = world().enemies.nearest(player.global_position, rng)
+                    if wtgt == null:
+                        wail_t = 0.3
+                    else:
+                        wail_dir = (wtgt.pos - player.global_position).normalized()
+                        wail_charge = maxf(0.05, float(evo_param("deafening_wail", "charge", 0.8)))
+                        var cone := deg_to_rad(float(evo_param("deafening_wail", "cone_deg", 80.0)))
+                        world().fx.wedge(player.global_position, wail_dir.angle(), cone, rng, wail_charge, def.color, FxManager.PRIO_IMPORTANT)
+                        Audio.sfx("screech", -5.0, 0.8)
+        if has_evo("flock_chorus"):
+            _chorus_update(delta)
+
+    func _wail_fire() -> void:
+        wail_charge = 0.0
+        wail_t = maxf(1.0, float(evo_param("deafening_wail", "cooldown", 8.0))) * cd()
+        var rng := float(evo_param("deafening_wail", "range", 260.0)) * player.stat("area")
+        var cone := deg_to_rad(float(evo_param("deafening_wail", "cone_deg", 80.0)))
+        var stun_t := float(evo_param("deafening_wail", "stun", 0.6))
+        for e in world().enemies.query_arc(player.global_position, wail_dir, rng, cone):
+            world().enemies.stun(e, stun_t)
+        world().projectiles.intercept(player.global_position, rng, "destroy", wail_dir, cone)
+        world().fx.wedge(player.global_position, wail_dir.angle(), cone, rng, 0.3, def.color, FxManager.PRIO_IMPORTANT)
+        world().fx.ring(player.global_position, 8.0, rng, 0.35, def.color, 3.0)
+        Audio.sfx("screech", -3.0, 0.7)
+        Game.shake(2.5)
+
+    func _chorus_update(delta: float) -> void:
+        if chorus_t < 0.0:
+            chorus_t = float(evo_param("flock_chorus", "every", 12.0))
+        chorus_t -= delta
+        if chorus_t <= 0.0:
+            chorus_t = float(evo_param("flock_chorus", "every", 12.0))
+            if chorus_life <= 0.0:
+                _spawn_chorus()
+        if chorus_life > 0.0:
+            chorus_life -= delta
+            for w in wingmen:
+                var sp: Sprite2D = w["sp"]
+                if not is_instance_valid(sp):
+                    continue
+                var side := float(w["side"])
+                sp.global_position = player.global_position + Vector2(side * 44.0, -10.0 + sin(world().run_time * 4.0 + side) * 3.0)
+                sp.frame = player.sprite.frame
+                sp.flip_h = player.sprite.flip_h
+                sp.modulate.a = clampf(chorus_life * 2.0, 0.0, 0.5)
+            if chorus_life <= 0.0:
+                _clear_chorus()
+
+    func _spawn_chorus() -> void:
+        _clear_chorus()
+        chorus_life = float(evo_param("flock_chorus", "life", 6.0))
+        var n := maxi(1, int(evo_param("flock_chorus", "wingmen", 2)))
+        for i in n:
+            var sp := Sprite2D.new()
+            sp.texture = player.sprite.texture
+            sp.hframes = player.sprite.hframes
+            sp.offset = player.sprite.offset
+            sp.scale = player.sprite.scale
+            sp.modulate = Color(0.85, 0.9, 1.0, 0.5)
+            var mat := CanvasItemMaterial.new()
+            mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+            sp.material = mat
+            world().actors.add_child(sp)
+            var side := -1.0 if i % 2 == 0 else 1.0
+            if n > 2:
+                side = -1.0 + 2.0 * float(i) / float(n - 1)
+            wingmen.append({"sp": sp, "side": side})
+        world().fx.ring(player.global_position, 6.0, 60.0, 0.35, Color(0.85, 0.9, 1.0), 2.0)
+        Audio.sfx("screech", -8.0, 1.3)
+
+    func _clear_chorus() -> void:
+        for w in wingmen:
+            var sp: Sprite2D = w["sp"]
+            if is_instance_valid(sp):
+                sp.queue_free()
+        wingmen.clear()
+        chorus_life = 0.0
+
+    func _range_mult() -> float:
+        for b in player.buffs:
+            if String(b["id"]) == "high_altitude":
+                return float(evo_param("high_altitude", "range_mult", 1.5))
+        return 1.0
+
+    func _range() -> float:
+        return float(p["distance"]) * player.stat("area") * _range_mult()
+
+    func _pitch_mult() -> float:
+        if not has_evo("perfect_pitch"):
+            return 1.0
+        return 1.0 + float(evo_param("perfect_pitch", "per_volley", 0.2)) * float(pitch_stacks)
 
     func _emit_wave() -> void:
         var dir := player.aim_dir()
-        var dist := float(p["distance"]) * player.stat("area")
-        var speed := float(p["speed"])
+        if has_evo("parting_shot") and player.is_moving():
+            dir = -player.last_dir
+        if has_evo("harmonic_fan"):
+            var step := deg_to_rad(float(evo_param("harmonic_fan", "step_deg", 18.0)))
+            var center := (float(volley_total) - 1.0) * 0.5
+            dir = dir.rotated(step * (float(volley_i) - center))
+        volley_i += 1
+        var mult := _pitch_mult()
         var origin := player.global_position + Vector2(0, -14)
-        for i in player.scaled_count(1):
-            var d := dir.rotated(0.0 if i == 0 else (float(i) * 0.35 * (1.0 if i % 2 == 0 else -1.0)))
-            world().projectiles.fire(ProjectileManager.Kind.WAVE, origin, d, speed, dmg(), float(p["width"]) * 0.5, 999, dist / speed, Color(1.0, 0.95, 0.75), {"skin": AbilityArt.weapon_proj_skin(def), "w": 0.85, "knock": 50.0, "rehit": 9999.0, "grow": 26.0})
+        _fire_wave_at(origin, dir, mult)
+        if has_evo("flock_chorus") and chorus_life > 0.0:
+            var power := float(evo_param("flock_chorus", "power", 0.6))
+            for w in wingmen:
+                var sp: Sprite2D = w["sp"]
+                if is_instance_valid(sp):
+                    _fire_wave_at(sp.global_position + Vector2(0, -8), dir, mult * power)
         world().fx.ring(origin, 3.0, 30.0, 0.2, Color(1.0, 0.95, 0.75), 2.0)
         Audio.sfx("screech", -6.0)
         Game.shake(1.0)
+
+    func _fire_wave_at(origin: Vector2, dir: Vector2, power: float) -> void:
+        var dist := _range()
+        var speed := float(p["speed"])
+        var wave_r := float(p["width"]) * 0.5
+        var knock := 50.0
+        if has_evo("gale_wings"):
+            knock = float(evo_param("gale_wings", "knockback", 200.0))
+        var echo := has_evo("echolocation")
+        var shatter := has_evo("shatterpoint")
+        for i in player.scaled_count(1):
+            var d := dir.rotated(0.0 if i == 0 else (float(i) * 0.35 * (1.0 if i % 2 == 0 else -1.0)))
+            var opts: Dictionary = {"skin": AbilityArt.weapon_proj_skin(def), "w": 0.85, "knock": knock, "rehit": 9999.0, "grow": 26.0}
+            if echo:
+                opts["hit_cb"] = Callable(self, "_wave_hit").bind(dmg(power), shatter)
+            world().projectiles.fire(ProjectileManager.Kind.WAVE, origin, d, speed, dmg(power), wave_r, 999, dist / speed, Color(1.0, 0.95, 0.75), opts)
+            if has_evo("gale_wings"):
+                gale_waves.append({"pos": origin, "dir": d, "speed": speed, "t": dist / speed, "r": wave_r + 6.0})
+
+    func _wave_hit(base_dmg: float, shatter: bool, e) -> void:
+        if e == null or not e.alive:
+            return
+        var max_marks := maxi(1, int(evo_param("echolocation", "max_marks", 3)))
+        var per := float(evo_param("echolocation", "per_mark", 0.15))
+        var m = e.marks.get("echo_mark", null)
+        var stacks := 0
+        if m is Dictionary:
+            stacks = int((m as Dictionary).get("stacks", 0))
+        if stacks > 0:
+            world().enemies.damage(e, base_dmg * per * float(stacks), Vector2.ZERO, 0.0, Color(1.0, 0.95, 0.75), "echo_bonus")
+        if not e.alive:
+            return
+        stacks = mini(max_marks, stacks + 1)
+        world().enemies.mark(e, "echo_mark", 6.0, "screech", {"stacks": stacks})
+        if shatter and stacks >= int(evo_param("shatterpoint", "marks", 3)):
+            _shatter(e)
+
+    func _shatter(e) -> void:
+        var radius := float(evo_param("shatterpoint", "radius", 50.0)) * player.stat("area")
+        var mult := float(evo_param("shatterpoint", "mult", 1.0))
+        var at: Vector2 = e.pos
+        world().enemies.clear_mark(e, "echo_mark")
+        world().fx.ring(at, 4.0, radius, 0.25, Color(1.0, 0.95, 0.75), 3.0)
+        world().fx.star(at, radius * 0.45, Color(1.0, 0.95, 0.8), 0.2)
+        for n in world().enemies.query_circle(at, radius):
+            if n == e or not n.alive:
+                continue
+            world().enemies.damage(n, dmg(mult), (n.pos - at).normalized(), 60.0, Color(1.0, 0.95, 0.75), "shatterpoint")
+            world().enemies.mark(n, "echo_mark", 6.0, "screech", {"stacks": 1})
+        Audio.sfx("screech", -5.0, 1.2)
+        Game.shake(1.5)
 
 
 # =============================================================================================== Necromancer

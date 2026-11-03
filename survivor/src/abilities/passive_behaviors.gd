@@ -1570,15 +1570,22 @@ class Roar extends Ability:
 
 # =============================================================================================== Harpy aerial strike
 class Swoop extends Ability:
+    var trails: Array = []
+    var chain_exclude: Dictionary = {}
+    var shadow_t := 0.0
+    var shadow_target: EnemyManager.E = null
+    var cyclones: Array = []
+
     func on_ready() -> void:
         t = float(p["interval"]) * 0.5
 
     func update(delta: float) -> void:
+        _evo_update(delta)
         t -= delta
-        if t > 0.0 or player.dash_t > 0.0:
+        if t > 0.0 or player.dash_t > 0.0 or shadow_t > 0.0:
             return
         var evasive: bool = flags.get("evasive", false)
-        var tgt: EnemyManager.E = world().enemies.nearest(player.global_position, float(p["swoop_range"]), {})
+        var tgt: EnemyManager.E = _pick_target(float(p["swoop_range"]))
         if tgt == null:
             t = 0.15
             return
@@ -1589,12 +1596,197 @@ class Swoop extends Ability:
             player.start_dash(dir, 150.0, 460.0, {"invuln": true, "color": col})
             player.invuln = maxf(player.invuln, float(p["invuln"]))
             world().fx.ring(player.global_position, 4.0, 34.0, 0.25, Color(0.85, 0.95, 1.0), 2.0)
+            _evasive_evos()
         else:
-            var d2: Vector2 = (tgt.pos - player.global_position).normalized()
-            var dist := player.global_position.distance_to(tgt.pos) + 70.0
-            player.start_dash(d2, dist, 720.0, {"damage": dmg(), "hit_radius": 20.0, "invuln": true, "color": col})
-            player.invuln = maxf(player.invuln, float(p["invuln"]))
+            chain_exclude.clear()
+            chain_exclude[tgt.uid] = true
+            _begin_attack(tgt, 1.0, 0, true)
         Audio.sfx("screech", -4.0, 1.4)
+
+    func _evo_update(delta: float) -> void:
+        if has_evo("talon_rake"):
+            for i in range(trails.size() - 1, -1, -1):
+                var tr: Dictionary = trails[i]
+                tr["t"] = float(tr["t"]) - delta
+                if float(tr["t"]) <= 0.0:
+                    trails.remove_at(i)
+                    continue
+                var from: Vector2 = tr["from"]
+                var to: Vector2 = tr["to"]
+                var gate: Dictionary = tr["gate"]
+                EvoPrims.gated_segment_hit(world(), from, to, 16.0, dmg() * float(evo_param("talon_rake", "mult", 0.4)), gate, world().run_time, 0.4, (to - from).normalized(), 40.0, "talon_rake")
+                world().fx.beam_between(from, to, 3.0, 0.12, def.color)
+        if has_evo("whirlwind_wake"):
+            for i in range(cyclones.size() - 1, -1, -1):
+                var cy: Dictionary = cyclones[i]
+                cy["t"] = float(cy["t"]) - delta
+                cy["tick"] = float(cy["tick"]) - delta
+                var center: Vector2 = cy["pos"]
+                var radius: float = cy["r"]
+                if float(cy["t"]) <= 0.0:
+                    cyclones.remove_at(i)
+                    continue
+                if float(cy["tick"]) <= 0.0:
+                    cy["tick"] = 0.35
+                    var pull_px := float(evo_param("whirlwind_wake", "pull_px", 100.0))
+                    for e in world().enemies.query_circle(center, radius):
+                        world().enemies.pull(e, center, radius, pull_px * 3.0, 0.0)
+                    world().projectiles.intercept(center, radius, "destroy")
+                    for n in 6:
+                        var a := randf() * TAU
+                        world().fx.emit(center + Vector2.from_angle(a) * radius * 0.8, Vector2.from_angle(a + PI) * 80.0, 0.3, 4.0, Color(0.85, 0.95, 1.0), 1, 2.0, 0.0, true)
+                world().fx.ring(center, radius * 0.25, radius, 0.3, Color(0.85, 0.95, 1.0), 2.0)
+        if shadow_t > 0.0:
+            shadow_t -= delta
+            if shadow_t <= 0.0:
+                _shadow_crash()
+
+    func _pick_target(max_r: float) -> EnemyManager.E:
+        if has_evo("hunters_focus"):
+            return _preferred_target(max_r, {})
+        return world().enemies.nearest(player.global_position, max_r, {})
+
+    func _pick_target_excluding(max_r: float, exclude: Dictionary) -> EnemyManager.E:
+        if has_evo("hunters_focus"):
+            return _preferred_target(max_r, exclude)
+        return world().enemies.nearest(player.global_position, max_r, exclude)
+
+    func _preferred_target(max_r: float, exclude: Dictionary) -> EnemyManager.E:
+        var best: EnemyManager.E = null
+        var best_d := max_r * max_r
+        for e in world().enemies.query_circle(player.global_position, max_r):
+            if not e.alive or exclude.has(e.uid):
+                continue
+            if not (e.is_elite or float(e.def.boss_time) > 0.0):
+                continue
+            var d: float = e.pos.distance_squared_to(player.global_position)
+            if d < best_d:
+                best_d = d
+                best = e
+        if best == null:
+            best = world().enemies.nearest(player.global_position, max_r, exclude)
+        return best
+
+    func _toughest(max_r: float) -> EnemyManager.E:
+        var best: EnemyManager.E = null
+        var best_score := -1.0
+        for e in world().enemies.query_circle(player.global_position, max_r):
+            if not e.alive:
+                continue
+            var score: float = e.hp + (100000.0 if (e.is_elite or float(e.def.boss_time) > 0.0) else 0.0)
+            if score > best_score:
+                best_score = score
+                best = e
+        return best
+
+    func _mark_focus(tgt: EnemyManager.E) -> void:
+        if not has_evo("hunters_focus") or tgt == null:
+            return
+        world().enemies.mark(tgt, "vulnerable", float(evo_param("hunters_focus", "mark_time", 6.0)), "hunters_focus", {"taken": float(evo_param("hunters_focus", "taken", 1.2))})
+
+    func _begin_attack(tgt: EnemyManager.E, mult: float, hop: int, allow_shadow: bool) -> void:
+        if tgt == null or not tgt.alive:
+            return
+        if allow_shadow and has_evo("shadow_drop") and player.can_fly and hop == 0:
+            shadow_t = maxf(0.1, float(evo_param("shadow_drop", "climb", 1.0)))
+            shadow_target = tgt
+            player.go_untargetable(shadow_t + 0.05)
+            var radius := float(evo_param("shadow_drop", "radius", 70.0)) * player.stat("area")
+            world().fx.ring(tgt.pos, 4.0, radius, shadow_t, def.color, 3.0, FxManager.PRIO_IMPORTANT)
+            return
+        _mark_focus(tgt)
+        var d2: Vector2 = (tgt.pos - player.global_position).normalized()
+        var dist := player.global_position.distance_to(tgt.pos) + 70.0
+        var opts: Dictionary = {"damage": dmg(mult), "hit_radius": 20.0, "invuln": true, "color": def.color}
+        var start := player.global_position
+        if has_evo("talon_rake") or has_evo("rending_chain"):
+            opts["end_cb"] = Callable(self, "_attack_end").bind(start, hop)
+        player.start_dash(d2, dist, 720.0, opts)
+        player.invuln = maxf(player.invuln, float(p["invuln"]))
+
+    func _attack_end(start: Vector2, hop: int) -> void:
+        var end := player.global_position
+        _spawn_trail(start, end)
+        if not has_evo("rending_chain"):
+            return
+        var hops := maxi(0, int(evo_param("rending_chain", "hops", 3)))
+        if hop >= hops:
+            return
+        var next: EnemyManager.E = _pick_target_excluding(float(p["swoop_range"]), chain_exclude)
+        if next == null:
+            return
+        chain_exclude[next.uid] = true
+        _begin_attack(next, float(evo_param("rending_chain", "mult", 0.7)), hop + 1, false)
+
+    func _spawn_trail(from: Vector2, to: Vector2) -> void:
+        if not has_evo("talon_rake"):
+            return
+        if from.distance_to(to) < 8.0:
+            return
+        trails.append({"from": from, "to": to, "t": float(evo_param("talon_rake", "trail_life", 2.0)), "gate": {}})
+
+    func _shadow_crash() -> void:
+        shadow_t = 0.0
+        var tgt: EnemyManager.E = shadow_target
+        shadow_target = null
+        if tgt == null or not tgt.alive:
+            tgt = _toughest(float(p["swoop_range"]))
+        if tgt == null:
+            return
+        _mark_focus(tgt)
+        var mult := float(evo_param("shadow_drop", "mult", 3.0))
+        var radius := float(evo_param("shadow_drop", "radius", 70.0)) * player.stat("area")
+        var d2: Vector2 = (tgt.pos - player.global_position).normalized()
+        var dist := player.global_position.distance_to(tgt.pos) + 40.0
+        var start := player.global_position
+        player.start_dash(d2, dist, 900.0, {"damage": dmg(mult), "hit_radius": 24.0, "invuln": true, "color": def.color,
+            "end_cb": Callable(self, "_slam_end").bind(start, radius, mult)})
+        player.invuln = maxf(player.invuln, float(p["invuln"]))
+
+    func _slam_end(start: Vector2, radius: float, mult: float) -> void:
+        var at := player.global_position
+        _spawn_trail(start, at)
+        world().fx.ring(at, 6.0, radius, 0.3, def.color, 4.0)
+        world().fx.strike(at)
+        Game.shake(3.0)
+        for e in world().enemies.query_circle(at, radius):
+            world().enemies.damage(e, dmg(mult), (e.pos - at).normalized(), 180.0, def.color, "shadow_drop")
+
+    func _evasive_evos() -> void:
+        if has_evo("tailwind"):
+            var spd := float(evo_param("tailwind", "speed", 0.3))
+            player.add_buff("tailwind", float(evo_param("tailwind", "time", 3.0)), {}, {"move_speed": 1.0 + spd})
+            var w = player.weapon
+            if w != null and String(w.def.id) == "screech":
+                w.t = 0.0
+                w.queued = 0
+        if has_evo("feather_decoys"):
+            _spawn_decoys()
+        if has_evo("high_altitude") and player.can_fly:
+            var ht := float(evo_param("high_altitude", "time", 1.2))
+            player.go_untargetable(ht)
+            player.add_buff("high_altitude", ht, {}, {})
+        if has_evo("whirlwind_wake"):
+            var life := float(evo_param("whirlwind_wake", "life", 3.0))
+            var rad := float(evo_param("whirlwind_wake", "radius", 70.0)) * player.stat("area")
+            cyclones.append({"pos": player.global_position, "r": rad, "t": life, "tick": 0.0})
+
+    func _spawn_decoys() -> void:
+        var count := maxi(1, int(evo_param("feather_decoys", "count", 3)))
+        var fuse := float(evo_param("feather_decoys", "fuse", 1.0))
+        var radius := float(evo_param("feather_decoys", "radius", 40.0)) * player.stat("area")
+        var mult := float(evo_param("feather_decoys", "mult", 0.6))
+        for i in count:
+            var off := Vector2.from_angle(TAU * float(i) / float(count) + randf() * 0.4) * 20.0
+            var pos := player.global_position + off
+            world().fx.emit(pos, Vector2(0, -40), fuse, 5.0, def.color, 1, 1.0)
+            after(fuse, Callable(self, "_feather_burst").bind(pos, radius, mult))
+
+    func _feather_burst(pos: Vector2, radius: float, mult: float) -> void:
+        world().fx.ring(pos, 4.0, radius, 0.22, def.color, 3.0)
+        for e in world().enemies.query_circle(pos, radius):
+            world().enemies.damage(e, dmg(mult), (e.pos - pos).normalized(), 80.0, def.color, "feather_decoys")
+        Audio.sfx("screech", -7.0, 1.5)
 
     func hud_line() -> String:
         return "%ds" % maxi(0, ceili(t))
