@@ -1966,6 +1966,13 @@ class RaiseDead extends Ability:
 class Turds extends Ability:
     var turds: Array = []
     var scan_t := 0.0
+    var egg_t := 0.0            # golden_egg: golden egg cooldown
+    var fly_t := 0.0            # flyover: flock lane cooldown
+    var turds_dropped := 0      # gosling_parade: every-nth counter
+    var goslings: Array = []    # gosling_parade: {pos: Vector2, ttl: float}
+    var swamp_t := 0.0          # toxic_swamp: swamp cooldown
+    var swamps: Array = []      # toxic_swamp: {pos: Vector2, ttl: float}
+    var eggs: Array = []        # golden_egg: {pos: Vector2, ttl: float}
 
     func on_ready() -> void:
         t = 1.0
@@ -1980,9 +1987,49 @@ class Turds extends Ability:
         var check := scan_t <= 0.0
         if check:
             scan_t = 0.12
+        # golden_egg: lay a golden egg every N seconds
+        if has_evo("golden_egg"):
+            egg_t -= delta
+            if egg_t <= 0.0:
+                egg_t = float(evo_param("golden_egg", "every", 12.0))
+                eggs.append({"pos": player.global_position, "ttl": 8.0})
+        # flyover: flock drops a lane of turds every N seconds
+        if has_evo("flyover"):
+            fly_t -= delta
+            if fly_t <= 0.0:
+                fly_t = float(evo_param("flyover", "every", 12.0))
+                _flyover_lane()
+        # toxic_swamp: periodic swamp
+        if has_evo("toxic_swamp"):
+            swamp_t -= delta
+            if swamp_t <= 0.0:
+                swamp_t = float(evo_param("toxic_swamp", "cooldown", 20.0))
+                swamps.append({"pos": player.global_position, "ttl": float(evo_param("toxic_swamp", "life", 8.0))})
+        # stink_aura: continuous poison + slow aura around player, grows at low HP
+        if has_evo("stink_aura"):
+            _stink_aura()
+        # toxic_swamp: swamp ticks slow/poison enemies, regen player
+        if has_evo("toxic_swamp"):
+            _tick_swamps(delta)
+        # golden_egg: player grabs nearby eggs to heal + damage buff
+        if has_evo("golden_egg"):
+            _grab_eggs(delta)
+        # gosling_parade: goslings chase and peck
+        _tick_goslings(delta)
         for i in range(turds.size() - 1, -1, -1):
             var d: Dictionary = turds[i]
             d["t"] = float(d["t"]) + delta
+            # ripe_turds: undisturbed turd bursts into a poison cloud
+            if has_evo("ripe_turds") and not bool(d.get("bursted", false)) and float(d["t"]) >= float(evo_param("ripe_turds", "fuse", 4.0)):
+                d["bursted"] = true
+                d["dead"] = true
+                var rad := float(evo_param("ripe_turds", "radius", 60.0)) * player.stat("area")
+                var life := float(evo_param("ripe_turds", "cloud_life", 3.0))
+                world().fx.ring(d["pos"], 2.0, rad, 0.25, Color(0.4, 1.0, 0.8), life)
+                for en in world().enemies.query_circle(d["pos"], rad):
+                    world().enemies.poison(en, float(p["poison_dps"]) * player.stat("damage"), life)
+                turds.remove_at(i)
+                continue
             if bool(d["dead"]) or float(d["t"]) >= float(p["lifetime"]):
                 d["dead"] = true
                 turds.remove_at(i)
@@ -2002,11 +2049,103 @@ class Turds extends Ability:
                 if poison:
                     world().enemies.poison(e, float(p["poison_dps"]) * player.stat("damage"), float(p["poison_time"]))
 
+    func _flyover_lane() -> void:
+        # flyover: shadow tell then a lane of turds along heading
+        var count := int(evo_param("flyover", "count", 10))
+        var length := float(evo_param("flyover", "length", 300.0))
+        var dir := Vector2(player.facing_x, 0.0).normalized()
+        var start := player.global_position
+        for i in range(1, count + 1):
+            var pp := start + dir * (length * i / count)
+            world().add_decal({"kind": "turd", "pos": pp, "t": 0.0, "dead": false, "poison": false, "seen": {}, "r": float(p["radius"])})
+            world().fx.emit(pp, Vector2(0, -20), 0.2, 3.0, Color(0.6, 0.4, 0.2), 0, 1.5)
+
+    func _stink_aura() -> void:
+        # stink_aura: poison + slow enemies in radius; grows as HP drops
+        var rad := float(evo_param("stink_aura", "radius", 70.0)) * player.stat("area")
+        var slow := float(evo_param("stink_aura", "slow", 0.8))
+        var grow := float(evo_param("stink_aura", "low_hp_grow", 0.5))
+        var hp_pct := player.hp / player.max_hp
+        rad *= 1.0 + grow * (1.0 - hp_pct)
+        var dps := float(p["poison_dps"]) * float(evo_param("stink_aura", "poison_mult", 0.3)) * player.stat("damage")
+        for en in world().enemies.query_circle(player.global_position, rad):
+            world().enemies.poison(en, dps, 1.0)
+            world().enemies.slow(en, slow, 0.5)
+
+    func _tick_swamps(delta: float) -> void:
+        # toxic_swamp: slow + poison enemies, regen player while in swamp
+        var rad := float(evo_param("toxic_swamp", "radius", 140.0)) * player.stat("area")
+        var slow := float(evo_param("toxic_swamp", "slow", 0.5))
+        var regen := float(evo_param("toxic_swamp", "regen", 2.0))
+        var in_swamp := false
+        var dead := []
+        for s in swamps:
+            s["ttl"] = float(s["ttl"]) - delta
+            if float(s["ttl"]) <= 0.0:
+                dead.append(s)
+            else:
+                for en in world().enemies.query_circle(s["pos"], rad):
+                    world().enemies.poison(en, float(p["poison_dps"]) * player.stat("damage") * 0.5, 1.0)
+                    world().enemies.slow(en, slow, 0.5)
+                if player.global_position.distance_to(s["pos"]) < rad:
+                    in_swamp = true
+        for s in dead:
+            swamps.erase(s)
+        if in_swamp:
+            player.heal(regen * delta)
+
+    func _grab_eggs(delta: float) -> void:
+        # golden_egg: walking over an egg heals and grants a damage buff
+        var heal := float(evo_param("golden_egg", "heal_pct", 0.15)) * player.max_hp
+        var buff_t := float(evo_param("golden_egg", "buff_time", 5.0))
+        var buff := float(evo_param("golden_egg", "buff_mult", 1.25))
+        var dead := []
+        for egg in eggs:
+            egg["ttl"] = float(egg["ttl"]) - delta
+            if float(egg["ttl"]) <= 0.0:
+                dead.append(egg)
+            elif player.global_position.distance_to(egg["pos"]) < 24.0:
+                player.heal(heal)
+                # damage buff applied as a short-lived flat modifier via flags
+                flags["golden_egg_buff"] = buff
+                dead.append(egg)
+        for egg in dead:
+            eggs.erase(egg)
+
+    func _tick_goslings(delta: float) -> void:
+        # gosling_parade: goslings chase nearest enemy and peck on contact
+        var speed := 140.0
+        var mult := float(evo_param("gosling_parade", "mult", 0.4))
+        var life := float(evo_param("gosling_parade", "life", 10.0))
+        var dead := []
+        for g in goslings:
+            g["ttl"] = float(g["ttl"]) - delta
+            if float(g["ttl"]) <= 0.0:
+                dead.append(g)
+                continue
+            var tgt: EnemyManager.E = world().enemies.nearest(g["pos"], 260.0, {})
+            if tgt != null:
+                var d: Vector2 = (tgt.pos - g["pos"])
+                if d.length() > 4.0:
+                    g["pos"] += d.normalized() * speed * delta
+                else:
+                    world().enemies.damage(tgt, float(dmg()) * mult, d.normalized(), 40.0, Color(0.9, 0.9, 0.8))
+                    g["ttl"] = 0.0
+                    dead.append(g)
+            world().fx.emit(g["pos"], Vector2(0, -8), 0.15, 2.0, Color(1.0, 0.9, 0.6), 0, 1.0)
+        for g in dead:
+            goslings.erase(g)
+
     func _drop() -> void:
         var pos := player.global_position + Vector2(-player.facing_x * 6.0, 2.0)
         while turds.size() >= int(round(float(p["max_turds"]))):
             var old: Dictionary = turds.pop_front()
             old["dead"] = true
+        # gosling_parade: every 5th turd hatches a gosling
+        if has_evo("gosling_parade"):
+            turds_dropped += 1
+            if turds_dropped % int(evo_param("gosling_parade", "every_n", 5)) == 0 and goslings.size() < int(evo_param("gosling_parade", "max_alive", 3)):
+                goslings.append({"pos": pos, "ttl": float(evo_param("gosling_parade", "life", 10.0))})
         var d := {"kind": "turd", "pos": pos, "t": 0.0, "dead": false, "poison": false, "seen": {}, "r": float(p["radius"])}
         turds.append(d)
         world().add_decal(d)

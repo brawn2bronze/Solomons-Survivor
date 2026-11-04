@@ -2053,8 +2053,140 @@ class SkullSummon extends Ability:
 
 # =============================================================================================== Goose
 class GooseCharge extends Ability:
+    var chain_left := 0        # goose_chase: chain charges remaining
+    var gaggle_t := 0.0        # gaggle: spectral goose wave cooldown
+    var honk_t := 0.0          # honk_of_doom: screen-wide honk cooldown
+    var rings: Array = []      # territory_mark: {pos: Vector2, ttl: float}
+
+    func _contagious_spread() -> void:
+        # contagious_panic: feared enemies pass fear to enemies they touch (max 6)
+        var spread := 0
+        var max_spread := int(evo_param("contagious_panic", "max_spread", 6))
+        var touch_r := float(evo_param("contagious_panic", "touch_radius", 24.0))
+        var all_e = world().enemies.query_circle(player.global_position, 1800.0)
+        for e in all_e:
+            if e is EnemyManager.E and e.fear > 0.0:
+                for ne in world().enemies.query_circle(e.pos, touch_r):
+                    if ne is EnemyManager.E and ne.fear <= 0.0 and spread < max_spread:
+                        world().enemies.fear(ne, 1.5, e.pos)
+                        spread += 1
+                if spread >= max_spread:
+                    break
+
+    func _tick_rings(delta: float) -> void:
+        # territory_mark: honk rings make enemies flee
+        var rad := float(evo_param("territory_mark", "radius", 70.0)) * player.stat("area")
+        var dead := []
+        for r in rings:
+            r["ttl"] = float(r["ttl"]) - delta
+            if float(r["ttl"]) <= 0.0:
+                dead.append(r)
+            else:
+                for en in world().enemies.query_circle(r["pos"], rad):
+                    world().enemies.fear(en, 0.5, r["pos"])
+        for r in dead:
+            rings.erase(r)
+
+    func _gaggle_wave() -> void:
+        # gaggle: V-formation of spectral geese charges along heading
+        var geese := int(evo_param("gaggle", "geese", 5))
+        var mult := float(evo_param("gaggle", "mult", 0.8))
+        var heading := player.facing_x
+        for i in range(geese):
+            var off := (i - (geese - 1) / 2.0) * 24.0
+            var d := Vector2(heading, off * 0.3).normalized()
+            world().projectiles.fire(ProjectileManager.Kind.BULLET, player.global_position + d * 20.0, d, 600.0, float(dmg()) * mult, 10.0, 1, 1.2, Color(1.0, 1.0, 0.8), {"skin": {}, "rehit": 0.3})
+
+    func _honk_of_doom() -> void:
+        # honk_of_doom: screen-wide fear + wipe projectiles
+        var fear := float(evo_param("honk_of_doom", "fear", 1.2))
+        for en in world().enemies.query_circle(player.global_position, 2400.0):
+            if en is EnemyManager.E:
+                world().enemies.fear(en, fear, player.global_position)
+        if bool(evo_param("honk_of_doom", "wipe_projectiles", true)):
+            world().projectiles.intercept(player.global_position, 2400.0, "destroy")
+
+    func _goose_dash_end() -> void:
+        var end_pos := player.global_position
+        var dir := player.dash_dir
+        # goose_chase: chain another charge at once (up to max_chain in a row)
+        if has_evo("goose_chase") and chain_left > 0:
+            var tgt: EnemyManager.E = world().enemies.nearest(end_pos, float(evo_param("goose_chase", "range", 160.0)))
+            if tgt != null:
+                chain_left -= 1
+                var cdir: Vector2 = (tgt.pos - end_pos).normalized()
+                var fr := float(p["fear_radius"]) * player.stat("area")
+                var opts := {"fear_radius": fr, "fear_time": float(p["fear_time"]), "invuln": false, "color": Color(1, 1, 1), "end_cb": Callable(self, "_goose_dash_end")}
+                if float(p["charge_damage"]) > 0.0:
+                    opts["damage"] = float(p["charge_damage"]) * player.stat("damage")
+                    opts["hit_radius"] = 16.0
+                player.start_dash(cdir, float(p["distance"]), float(p["charge_speed"]), opts)
+                world().fx.attack_flourish(end_pos, cdir)
+                return
+        # wing_flap: cone knockback + destroy projectiles at charge end
+        if has_evo("wing_flap"):
+            var deg := float(evo_param("wing_flap", "cone_deg", 90.0))
+            var rng := float(evo_param("wing_flap", "range", 120.0)) * player.stat("area")
+            var kb := float(evo_param("wing_flap", "knockback", 220.0))
+            var mult := float(evo_param("mass_hysteria", "taken", 1.2))
+            var half_rad: float = deg * 0.5 * (PI / 180.0)
+            for en in world().enemies.query_circle(end_pos, rng):
+                if en is EnemyManager.E:
+                    var d: Vector2 = en.pos - end_pos
+                    if d.dot(dir) > d.length() * cos(half_rad):
+                        var amt := float(dmg()) * 0.5
+                        if en.fear > 0.0:
+                            amt *= mult
+                        world().enemies.damage(en, amt, d.normalized(), kb, Color(1.0, 1.0, 1.0))
+            if bool(evo_param("wing_flap", "destroy_projectiles", true)):
+                world().projectiles.intercept(end_pos, rng, "destroy")
+        # charge_droppings: drop a turd every spacing px along the dash path
+        if has_evo("charge_droppings"):
+            var spacing := float(evo_param("charge_droppings", "spacing", 60.0))
+            var dist := float(p["distance"])
+            var n := int(dist / spacing)
+            var start := end_pos - dir * dist
+            for i in range(1, n + 1):
+                var pp := start + dir * (i * spacing)
+                world().add_decal({"kind": "turd", "pos": pp, "t": 0.0, "dead": false, "poison": false, "seen": {}, "r": float(p["radius"])})
+                world().fx.emit(pp, Vector2(0, -20), 0.2, 3.0, Color(0.6, 0.4, 0.2), 0, 1.5)
+
     func update(delta: float) -> void:
-        t -= delta
+        # maniac_mode: below 40% HP recharge 2x; below 15% charges invulnerable
+        var recharge := 1.0
+        var charge_invuln := false
+        if has_evo("maniac_mode"):
+            var hp_pct := player.hp / player.max_hp
+            if hp_pct < float(evo_param("maniac_mode", "hp2", 0.15)):
+                charge_invuln = true
+            elif hp_pct < float(evo_param("maniac_mode", "hp1", 0.40)):
+                recharge = 1.0 / float(evo_param("maniac_mode", "cooldown_mult", 0.5))
+        # contagious_panic: feared enemies spread fear on touch
+        if has_evo("contagious_panic"):
+            _contagious_spread()
+        # territory_mark rings decay + fear
+        if has_evo("territory_mark"):
+            _tick_rings(delta)
+        # gaggle: periodic spectral goose wave
+        if has_evo("gaggle"):
+            gaggle_t -= delta
+            if gaggle_t <= 0.0:
+                gaggle_t = float(evo_param("gaggle", "every", 10.0))
+                _gaggle_wave()
+        # honk_of_doom: periodic screen-wide honk
+        if has_evo("honk_of_doom"):
+            honk_t -= delta
+            if honk_t <= 0.0:
+                honk_t = float(evo_param("honk_of_doom", "cooldown", 12.0))
+                _honk_of_doom()
+        # venomous_honk: fear also poisons
+        if has_evo("venomous_honk"):
+            var vt := float(evo_param("venomous_honk", "poison_time", 4.0))
+            for en in world().enemies.query_circle(player.global_position, 1800.0):
+                if en is EnemyManager.E and en.fear > 0.0:
+                    world().enemies.poison(en, float(p["charge_damage"]) * player.stat("damage"), vt)
+        # main charge
+        t -= delta * recharge
         if t > 0.0 or player.dash_t > 0.0:
             return
         var tgt: EnemyManager.E = world().enemies.nearest(player.global_position, 420.0)
@@ -2062,9 +2194,10 @@ class GooseCharge extends Ability:
             t = 0.1
             return
         t = float(p["interval"]) * cd()
+        chain_left = int(evo_param("goose_chase", "max_chain", 3))
         var dir: Vector2 = (tgt.pos - player.global_position).normalized()
         var fr := float(p["fear_radius"]) * player.stat("area")
-        var opts := {"fear_radius": fr, "fear_time": float(p["fear_time"]), "invuln": false, "color": Color(1, 1, 1)}
+        var opts := {"fear_radius": fr, "fear_time": float(p["fear_time"]), "invuln": charge_invuln, "color": Color(1, 1, 1), "end_cb": Callable(self, "_goose_dash_end")}
         if float(p["charge_damage"]) > 0.0:
             opts["damage"] = float(p["charge_damage"]) * player.stat("damage")
             opts["hit_radius"] = 16.0

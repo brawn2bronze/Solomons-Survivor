@@ -18,30 +18,7 @@ base = {
 "radius": 16.0,
 "stun": 1.0
 }
-branches = [{
-"desc": "Increase amount of turds on screen.",
-"flags": {},
-"id": "a",
-"name": "Volume Discount",
-"on_pick": {
-"interval": ["mul", 0.8],
-"max_turds": ["add", 2]
-},
-"per_level": {
-"max_turds": ["add", 1]
-}
-}, {
-"desc": "Cause poison and scaling damage.",
-"flags": {},
-"id": "b",
-"name": "Toxic Waste",
-"on_pick": {
-"poison_dps": ["set", 4.0]
-},
-"per_level": {
-"poison_dps": ["mul", 1.25]
-}
-}]
+branches = [{"desc": "Increase amount of turds on screen.", "flags": {}, "id": "a", "name": "Volume Discount", "on_pick": {"interval": ["mul", 0.8], "max_turds": ["add", 2]}, "per_level": {"max_turds": ["add", 1]}, "evo1": [{"id": "charge_droppings", "name": "Charge Droppings", "desc": "Charges drop a turd every 60px along the path.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"charge_droppings": {"spacing": 60.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "golden_egg", "name": "Golden Egg", "desc": "Every 12s you lay a golden egg: grab it to heal 15% and gain a 5s damage buff.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"golden_egg": {"every": 12.0, "heal_pct": 0.15, "buff_time": 5.0, "buff_mult": 1.25}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "flyover", "name": "Flyover", "desc": "Every 12s a flock passes along your heading (shadow tell), dropping a lane of turds.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"flyover": {"every": 12.0, "tell": 0.8, "length": 300.0, "count": 10}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "gosling_parade", "name": "Gosling Parade", "desc": "Every 5th turd hatches a gosling that follows and pecks for 10s (max 3).", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"gosling_parade": {"every_n": 5, "life": 10.0, "max_alive": 3, "mult": 0.4}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}, {"desc": "Cause poison and scaling damage.", "flags": {}, "id": "b", "name": "Toxic Waste", "on_pick": {"poison_dps": ["set", 4.0]}, "per_level": {"poison_dps": ["mul", 1.25]}, "evo1": [{"id": "stink_aura", "name": "Stink Aura", "desc": "You emit a 70px stink aura: enemies inside are poisoned and slowed 20%; it grows as your HP drops.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"stink_aura": {"radius": 70.0, "slow": 0.8, "poison_mult": 0.3, "low_hp_grow": 0.5}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "ripe_turds", "name": "Ripe Turds", "desc": "A turd left undisturbed for 4s bursts into a 3s poison cloud; stepping on it earlier just stuns.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"ripe_turds": {"fuse": 4.0, "cloud_life": 3.0, "radius": 60.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "venomous_honk", "name": "Venomous Honk", "desc": "Fear also poisons enemies for 4s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"venomous_honk": {"poison_time": 4.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "toxic_swamp", "name": "Toxic Swamp", "desc": "Every 20s you create a 140px swamp for 8s: enemies are slowed 50% and poisoned, and you regenerate.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"toxic_swamp": {"cooldown": 20.0, "life": 8.0, "radius": 140.0, "slow": 0.5, "regen": 2.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}]
 level_scaling = {
 "stun": ["mul", 1.05]
 }

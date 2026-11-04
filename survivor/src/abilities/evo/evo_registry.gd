@@ -51,6 +51,11 @@ const READY := {
 	# aerial_strike (Swoop)
 	"talon_rake": true, "hunters_focus": true, "shadow_drop": true, "rending_chain": true,
 	"tailwind": true, "feather_decoys": true, "high_altitude": true, "whirlwind_wake": true,
+	# goose
+	"goose_chase": true, "wing_flap": true, "gaggle": true, "maniac_mode": true,
+	"contagious_panic": true, "territory_mark": true, "honk_of_doom": true, "mass_hysteria": true,
+	"charge_droppings": true, "golden_egg": true, "flyover": true, "gosling_parade": true,
+	"stink_aura": true, "ripe_turds": true, "venomous_honk": true, "toxic_swamp": true,
 	# necromancer
 	"skull_spiral": true, "ghostfire_trail": true, "bone_storm": true, "reapers_skull": true,
 	"splitting_skull": true, "skull_totem": true, "soul_feast": true, "haunting": true,
