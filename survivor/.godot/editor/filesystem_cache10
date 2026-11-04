@@ -1,8 +1,7 @@
 9cad1ddce9e5a63143ba340c9520626b
-::res://::1793823665
+::res://::1793825388
 export_presets.cfg::TextFile::-1::1792288550::0::1::::<><><>0<>0<><>::
 icon.png::CompressedTexture2D::6245139726023240101::1792289320::1792289907::1::::<><><>0<>0<>1a63d91eb571776029236393ce1dd128<>res://.godot/imported/icon.png-487276ed1e3a0c39cad0279d744ee560.ctex::
-laser-beam.png::CompressedTexture2D::6864048316972971198::1793546690::1793546918::1::::<><><>0<>0<>d14ae1404f21e36e3bb3ec68fa4e28de<>res://.godot/imported/laser-beam.png-1726107120f5d7204c193382d5d7791a.ctex::
 main.tscn::PackedScene::2938443140522804505::1790766811::0::1::::<><><>0<>0<><>::uid://6jtdawkky3rj::::res://src/main.gd
 workbench.md::TextFile::-1::1793823062::0::1::::<><><>0<>0<><>::
 ::res://art/::1791324102
@@ -58,7 +57,7 @@ prayer.png::CompressedTexture2D::6192714870909853135::1791588710::1791588855::1:
 raise_dead.png::CompressedTexture2D::2018861325643079786::1791145597::1791149545::1::::<><><>0<>0<>d4cb38d831c5baef6795da027ff942b9<>res://.godot/imported/raise_dead.png-9045ed8e9489419397a9d8e6d7feed5d.ctex::
 turd.png::CompressedTexture2D::1051305506476197742::1792203655::1792258969::1::::<><><>0<>0<>c92d6700f57743eca1a329f367d7c26f<>res://.godot/imported/turd.png-7e2e45d150f52ee5666430c391d2550f.ctex::
 webs.png::CompressedTexture2D::9023318962371864837::1791574049::1792025277::1::::<><><>0<>0<>1125ff4562448fcbf8324db1b26589d7<>res://.godot/imported/webs.png-dda742bb4565c9eeff57a39e153cf976.ctex::
-::res://art/pickups/::1792258969
+::res://art/pickups/::1793825156
 frog.png::CompressedTexture2D::8781374211474061791::1792209295::1792258969::1::::<><><>0<>0<>23e0059d109bf29bdd0d0e4fa6f0351f<>res://.godot/imported/frog.png-628bf4b1685bc04a533c4bd84a5c0789.ctex::
 seal.png::CompressedTexture2D::5985443650754269646::1792023512::1792025277::1::::<><><>0<>0<>8e3be6fa5aac5b635a45208d3e7b6918<>res://.godot/imported/seal.png-6b8ed70b2469e927269c280241b3ba94.ctex::
 treasure_chest.png::CompressedTexture2D::3243167108548361565::1790900120::1790901592::1::::<><><>0<>0<>0513a73be86230a7402e6faff4bc17aa<>res://.godot/imported/treasure_chest.png-c20b52e4c4839827b875d4443afb9b01.ctex::
