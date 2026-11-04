@@ -51,6 +51,11 @@ const READY := {
 	# aerial_strike (Swoop)
 	"talon_rake": true, "hunters_focus": true, "shadow_drop": true, "rending_chain": true,
 	"tailwind": true, "feather_decoys": true, "high_altitude": true, "whirlwind_wake": true,
+	# necromancer
+	"skull_spiral": true, "ghostfire_trail": true, "bone_storm": true, "reapers_skull": true,
+	"splitting_skull": true, "skull_totem": true, "soul_feast": true, "haunting": true,
+	"bone_archers": true, "corpse_burst": true, "grave_surge": true, "death_pact": true,
+	"raise_champion": true, "hunting_pack": true, "soul_harvest": true, "bone_colossus": true,
 }
 
 static func is_ready(id: String) -> bool:

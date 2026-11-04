@@ -1795,12 +1795,36 @@ class Swoop extends Ability:
 # =============================================================================================== Necromancer raise dead
 class RaiseDead extends Ability:
     var minions: Array = []
+    var surge_t := 0.0        # grave_surge: eruption cooldown
+    var harvest_meter := 0    # soul_harvest: soul charge
+    var colossus_t := 0.0     # bone_colossus: colossus life remaining
+    var marked: Dictionary = {}   # hunting_pack: {uid: ttl}
+
+    func on_hit(e, _amount: float) -> void:
+        if has_evo("hunting_pack") and e is EnemyManager.E:
+            marked[e.uid] = 5.0
 
     func on_kill(e) -> void:
-        if e.is_elite or minions.size() >= int(round(float(p["max_minions"]))):
+        if has_evo("soul_harvest"):
+            harvest_meter += int(evo_param("soul_harvest", "per_kill", 1))
+            if harvest_meter >= int(evo_param("soul_harvest", "meter", 10)):
+                harvest_meter = 0
+                var rad := float(evo_param("soul_harvest", "radius", 100.0))
+                player.heal(player.max_hp * float(evo_param("soul_harvest", "heal_pct", 0.15)))
+                for en in world().enemies.query_circle(player.global_position, rad):
+                    world().enemies.damage(en, float(dmg()) * float(evo_param("soul_harvest", "mult", 2.0)), en.pos - player.global_position, 60.0, Color(0.9, 0.6, 1.0))
+        if e.is_elite and not has_evo("raise_champion"):
+            return
+        if minions.size() >= int(round(float(p["max_minions"]))):
             return
         var chance := float(p["chance_base"]) + float(p["chance_per_level"]) * float(player.level)
         if randf() > chance:
+            if has_evo("corpse_burst"):
+                var rad := float(evo_param("corpse_burst", "radius", 40.0))
+                var pct := float(evo_param("corpse_burst", "pct", 0.15))
+                world().fx.ring(e.pos, 2.0, rad, 0.3, Color(0.9, 0.5, 0.4), 2.0)
+                for en in world().enemies.query_circle(e.pos, rad):
+                    world().enemies.damage(en, e.max_hp * pct, en.pos - e.pos, 60.0, Color(0.9, 0.5, 0.4))
             return
         var s := Sprite2D.new()
         var d: EnemyDef = e.def
@@ -1814,14 +1838,68 @@ class RaiseDead extends Ability:
         s.material = m
         s.global_position = e.pos
         world().actors.add_child(s)
+        var champion := false
+        if has_evo("raise_champion") and e.is_elite:
+            champion = true
         var mult := float(p["stat_mult"])
-        minions.append({"sp": s, "pos": e.pos, "life": float(p["duration"]), "speed": d.speed * 1.2 * mult, "dmg": d.contact_damage * mult * 1.5, "cd": 0.0, "rad": d.radius, "frames": d.frames, "anim": randf() * 4.0})
+        if champion:
+            mult *= float(evo_param("raise_champion", "stat_mult", 2.0))
+        var life := float(p["duration"])
+        if champion:
+            life = float(evo_param("raise_champion", "life", 20.0))
+        minions.append({"sp": s, "pos": e.pos, "life": life, "speed": d.speed * 1.2 * mult, "dmg": d.contact_damage * mult * 1.5, "cd": 0.0, "rad": d.radius, "frames": d.frames, "anim": randf() * 4.0, "archer": bool(has_evo("bone_archers")), "shot_cd": 0.0, "champion": champion})
         world().fx.ring(e.pos, 2.0, 22.0, 0.35, Color(0.4, 1.0, 0.8), 2.0)
         for i in 8:
             world().fx.emit(e.pos, Vector2(randf_range(-20.0, 20.0), -randf_range(30.0, 90.0)), 0.6, 2.0, Color(0.4, 1.0, 0.8), 1, 2.0)
         Audio.sfx("skull_projectile", -8.0, 1.4)
 
     func update(delta: float) -> void:
+        # hunt marks decay
+        var dead := []
+        for k in marked.keys():
+            marked[k] = float(marked[k]) - delta
+            if float(marked[k]) <= 0.0:
+                dead.append(k)
+        for k in dead:
+            marked.erase(k)
+        # grave_surge: periodic eruption raising minions at enemy positions (branch A)
+        if has_evo("grave_surge") and branch == 0 and colossus_t <= 0.0:
+            surge_t -= delta
+            if surge_t <= 0.0:
+                surge_t = float(evo_param("grave_surge", "cooldown", 20.0))
+                var max_raised := int(evo_param("grave_surge", "max_raised", 5))
+                var pool: Array = world().enemies.query_circle(player.global_position, float(p["range"]))
+                var raised := 0
+                for en in pool:
+                    if raised >= max_raised:
+                        break
+                    if minions.size() >= int(round(float(p["max_minions"]))):
+                        break
+                    var e: EnemyManager.E = en
+                    var s := Sprite2D.new()
+                    var d: EnemyDef = e.def
+                    s.texture = DB.texture(d.sprite)
+                    s.hframes = d.frames
+                    s.offset = Vector2(0, -22)
+                    s.scale = Vector2.ONE * d.sprite_scale
+                    s.modulate = Color(0.4, 1.0, 0.8, 0.7)
+                    var mat := CanvasItemMaterial.new()
+                    mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+                    s.material = mat
+                    s.global_position = e.pos
+                    world().actors.add_child(s)
+                    var mult := float(p["stat_mult"])
+                    minions.append({"sp": s, "pos": e.pos, "life": float(p["duration"]), "speed": d.speed * 1.2 * mult, "dmg": d.contact_damage * mult * 1.5, "cd": 0.0, "rad": d.radius, "frames": d.frames, "anim": randf() * 4.0, "archer": false, "shot_cd": 0.0, "champion": false})
+                    raised += 1
+                world().fx.ring(player.global_position, 4.0, 32.0, 0.3, Color(0.4, 1.0, 0.8), 2.0)
+        # bone_colossus: fuse minions into one colossus (branch B)
+        if has_evo("bone_colossus") and branch == 1 and colossus_t <= 0.0 and minions.size() >= int(evo_param("bone_colossus", "min_minions", 4)):
+            colossus_t = float(evo_param("bone_colossus", "life", 8.0))
+            for i in range(minions.size() - 1, -1, -1):
+                var m: Dictionary = minions[i]
+                var sp: Sprite2D = m["sp"]
+                sp.queue_free()
+            minions.clear()
         for i in range(minions.size() - 1, -1, -1):
             var m: Dictionary = minions[i]
             m["life"] = float(m["life"]) - delta
@@ -1830,24 +1908,55 @@ class RaiseDead extends Ability:
             var pos: Vector2 = m["pos"]
             var tgt: EnemyManager.E = world().enemies.nearest(pos, 280.0, {})
             var dest := player.global_position + Vector2(cos(float(m["anim"]) * 0.2) * 50.0, sin(float(m["anim"]) * 0.2) * 30.0)
+            # hunting_pack: prioritize marked targets, deal mult to them
+            var m_mult := 1.0
+            if has_evo("hunting_pack"):
+                var best: EnemyManager.E = null
+                var best_d := 1e9
+                for en in world().enemies.query_circle(pos, 280.0):
+                    if en is EnemyManager.E and marked.has(en.uid):
+                        var dd := pos.distance_to(en.pos)
+                        if dd < best_d:
+                            best_d = dd
+                            best = en
+                if best != null:
+                    tgt = best
+                    m_mult = float(evo_param("hunting_pack", "mult", 2.0))
             if tgt != null:
                 dest = tgt.pos
             var to := dest - pos
             if to.length() > 3.0:
                 pos += to.normalized() * float(m["speed"]) * delta
             m["pos"] = pos
+            # bone_archers: shoot bones from range instead of charging
+            if bool(m["archer"]) and tgt != null and pos.distance_to(tgt.pos) > 120.0 and float(m["cd"]) <= 0.0:
+                m["cd"] = float(evo_param("bone_archers", "shot_every", 1.2))
+                var bd := (tgt.pos - pos).normalized()
+                world().projectiles.fire(ProjectileManager.Kind.BULLET, pos, bd, 500.0, float(m["dmg"]) * float(evo_param("bone_archers", "mult", 0.5)), 5.0, 0, 1.5, Color(0.9, 0.9, 0.8), {"skin": {}, "rehit": 0.35})
             if tgt != null and float(m["cd"]) <= 0.0 and pos.distance_to(tgt.pos) < float(m["rad"]) + tgt.radius + 4.0:
                 m["cd"] = 0.5
-                world().enemies.damage(tgt, float(m["dmg"]), tgt.pos - pos, 60.0, Color(0.4, 1.0, 0.8))
+                world().enemies.damage(tgt, float(m["dmg"]) * m_mult, tgt.pos - pos, 60.0, Color(0.4, 1.0, 0.8))
             var sp: Sprite2D = m["sp"]
             sp.global_position = pos
             sp.frame = int(m["anim"]) % int(m["frames"])
             sp.flip_h = to.x > 0.0
             sp.modulate.a = clampf(float(m["life"]) * 1.5, 0.0, 0.75)
             if float(m["life"]) <= 0.0:
+                # death_pact: dying minions burst
+                if has_evo("death_pact") and minions.size() >= int(evo_param("death_pact", "min_minions", 3)):
+                    var rad := 40.0
+                    world().fx.ring(pos, 2.0, rad, 0.25, Color(0.4, 1.0, 0.8), 2.0)
+                    for en in world().enemies.query_circle(pos, rad):
+                        world().enemies.damage(en, float(m["dmg"]) * float(evo_param("death_pact", "burst_mult", 1.0)), en.pos - pos, 60.0, Color(0.4, 1.0, 0.8))
                 world().fx.ring(pos, 2.0, 18.0, 0.25, Color(0.4, 1.0, 0.8), 2.0)
                 sp.queue_free()
                 minions.remove_at(i)
+        # bone_colossus: colossus aura damage and expiry
+        if colossus_t > 0.0:
+            colossus_t -= delta
+            var rad := 70.0 * float(evo_param("bone_colossus", "scale", 2.5))
+            for en in world().enemies.query_circle(player.global_position, rad):
+                world().enemies.damage(en, float(dmg()) * float(evo_param("bone_colossus", "mult", 3.0)) * 0.4 * delta, en.pos - player.global_position, 40.0, Color(0.7, 0.7, 0.8))
 
     func hud_line() -> String:
         return "%d/%d" % [minions.size(), int(round(float(p["max_minions"])))]

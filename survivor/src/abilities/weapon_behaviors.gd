@@ -1947,6 +1947,20 @@ class Screech extends Ability:
 
 # =============================================================================================== Necromancer
 class SkullSummon extends Ability:
+    var storm_n := 0          # bone_storm: volley counter
+    var reaper_n := 0         # reapers_skull: per-volley skull counter
+    var totem_t := 0.0        # skull_totem: remaining totem life
+    var totem_tick := 0.0     # skull_totem: pulse accumulator
+    var totem_pos := Vector2()# skull_totem: planted position
+    var skull_size := 1.0     # soul_feast: cumulative size multiplier (cap 2.0)
+    var haunt_tgt: EnemyManager.E = null     # haunting: latched elite/boss
+    var haunt_t := 0.0        # haunting: bite accumulator
+
+    func on_kill(e) -> void:
+        if has_evo("soul_feast"):
+            skull_size = minf(float(evo_param("soul_feast", "cap", 2.0)), skull_size + float(evo_param("soul_feast", "grow_per_kill", 0.1)))
+            player.heal(player.max_hp * float(evo_param("soul_feast", "heal_pct", 0.01)))
+
     func update(delta: float) -> void:
         t -= delta
         if t > 0.0:
@@ -1959,11 +1973,80 @@ class SkullSummon extends Ability:
         var count := maxi(1, int(round(float(p["count"]))))
         count = player.scaled_count(count)
         var base_dir: Vector2 = (tgt.pos - player.global_position).normalized()
+        var size_mult := skull_size
         for i in count:
-            var off := (float(i) - float(count - 1) * 0.5) * 0.42
-            var d := base_dir.rotated(off)
-            var size := float(p["size"])
-            world().projectiles.fire(ProjectileManager.Kind.SKULL, player.global_position + Vector2(0, -16), d, float(p["speed"]), dmg(), 11.0 * size, 999, float(p["life"]), Color(0.45, 1.0, 0.9), {"skin": AbilityArt.weapon_proj_skin(def), "rehit": 0.45, "knock": 25.0})
+            var is_reaper := false
+            if has_evo("reapers_skull"):
+                reaper_n += 1
+                var every := int(maxf(1.0, float(evo_param("reapers_skull", "every", 4.0))))
+                if reaper_n % every == 0:
+                    is_reaper = true
+            var d: Vector2
+            if has_evo("skull_spiral") and branch == 0:
+                d = base_dir.rotated(TAU * float(i) / maxf(1, count) * float(evo_param("skull_spiral", "turns", 1.0)))
+            else:
+                var off := (float(i) - float(count - 1) * 0.5) * 0.42
+                d = base_dir.rotated(off)
+            var size := float(p["size"]) * size_mult
+            var opts := {"skin": AbilityArt.weapon_proj_skin(def), "rehit": 0.45, "knock": 25.0}
+            if has_evo("ghostfire_trail"):
+                opts["burn_dps"] = float(dmg()) * float(evo_param("ghostfire_trail", "dps_mult", 0.3))
+                opts["burn_time"] = float(evo_param("ghostfire_trail", "life", 1.5))
+            if is_reaper:
+                size *= float(evo_param("reapers_skull", "mult", 2.0))
+                opts["burst_r"] = float(evo_param("reapers_skull", "burst_radius", 40.0))
+                opts["burst_dmg"] = float(dmg()) * float(evo_param("reapers_skull", "mult", 2.0))
+                var tough: EnemyManager.E = world().enemies.nearest(player.global_position, 9999.0)
+                if tough != null:
+                    d = (tough.pos - player.global_position).normalized()
+            if has_evo("splitting_skull") and branch == 1:
+                opts["grow"] = float(evo_param("splitting_skull", "grow", 2.0))
+            world().projectiles.fire(ProjectileManager.Kind.SKULL, player.global_position + Vector2(0, -16), d, float(p["speed"]), dmg(), 11.0 * size, 999, float(p["life"]), Color(0.45, 1.0, 0.9), opts)
+        # bone_storm: every Nth volley, ring of skulls (branch A)
+        if has_evo("bone_storm") and branch == 0:
+            storm_n += 1
+            var every := int(maxf(1.0, float(evo_param("bone_storm", "every", 6.0))))
+            if storm_n % every == 0:
+                var bc := int(maxf(1.0, float(evo_param("bone_storm", "count", 14.0))))
+                var bm := float(evo_param("bone_storm", "mult", 0.6))
+                for j in range(bc):
+                    var ang := TAU * float(j) / float(bc)
+                    var bd := Vector2(cos(ang), sin(ang))
+                    world().projectiles.fire(ProjectileManager.Kind.SKULL, player.global_position + Vector2(0, -16), bd, float(p["speed"]), dmg() * bm, 11.0 * float(p["size"]), 999, float(p["life"]), Color(0.8, 0.9, 1.0), {"skin": AbilityArt.weapon_proj_skin(def), "rehit": 0.45, "knock": 20.0})
+                world().fx.ring(player.global_position + Vector2(0, -16), 4.0, 32.0, 0.3, Color(0.8, 0.9, 1.0), 2.0)
+        # skull_totem: plant totem at max range (branch B)
+        if has_evo("skull_totem") and branch == 1 and totem_t <= 0.0:
+            totem_pos = player.global_position + base_dir * float(p["range"])
+            totem_t = float(evo_param("skull_totem", "life", 5.0))
+            totem_tick = 0.0
+            world().fx.ring(totem_pos, 3.0, 24.0, 0.25, Color(0.6, 1.0, 0.7), 2.0)
+        # skull_totem: pulse damage around totem
+        if totem_t > 0.0:
+            totem_t -= delta
+            totem_tick += delta
+            var tick := float(evo_param("skull_totem", "tick", 0.5))
+            if totem_tick >= tick:
+                totem_tick = 0.0
+                var rad := float(evo_param("skull_totem", "radius", 60.0))
+                for en in world().enemies.query_circle(totem_pos, rad):
+                    world().enemies.damage(en, float(dmg()) * float(evo_param("skull_totem", "mult", 0.5)), totem_pos - en.pos, 40.0, Color(0.6, 1.0, 0.7))
+        # haunting: latch to nearest elite/boss and bite (branch B)
+        if has_evo("haunting") and branch == 1:
+            var bite_every := float(evo_param("haunting", "bite_every", 0.5))
+            if haunt_tgt == null or not haunt_tgt.alive:
+                haunt_tgt = null
+                var best: EnemyManager.E = null
+                for en in world().enemies.query_circle(player.global_position, float(p["range"])):
+                    if en is EnemyManager.E and (en.is_elite or float(en.def.boss_time) > 0.0):
+                        best = en
+                        break
+                haunt_tgt = best
+            if haunt_tgt != null:
+                haunt_t += delta
+                if haunt_t >= bite_every:
+                    haunt_t = 0.0
+                    world().enemies.damage(haunt_tgt, float(dmg()) * float(evo_param("haunting", "mult", 0.6)), haunt_tgt.pos - player.global_position, 60.0, Color(0.45, 1.0, 0.9))
+                    world().fx.ring(haunt_tgt.pos, 2.0, 16.0, 0.2, Color(0.45, 1.0, 0.9), 1.0)
         world().fx.ring(player.global_position + Vector2(0, -16), 3.0, 24.0, 0.25, Color(0.45, 1.0, 0.9), 2.0)
         Audio.sfx("skull_projectile", -6.0)
 
