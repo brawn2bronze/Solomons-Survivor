@@ -1,5 +1,5 @@
 9cad1ddce9e5a63143ba340c9520626b
-::res://::1793825388
+::res://::1797695088
 export_presets.cfg::TextFile::-1::1792288550::0::1::::<><><>0<>0<><>::
 icon.png::CompressedTexture2D::6245139726023240101::1792289320::1792289907::1::::<><><>0<>0<>1a63d91eb571776029236393ce1dd128<>res://.godot/imported/icon.png-487276ed1e3a0c39cad0279d744ee560.ctex::
 main.tscn::PackedScene::2938443140522804505::1790766811::0::1::::<><><>0<>0<><>::uid://6jtdawkky3rj::::res://src/main.gd
@@ -330,10 +330,19 @@ pause_menu.gd::GDScript::6686315394831726116::1792279240::0::1::::PauseMenu<>Can
 seal_screen.gd::GDScript::2826753422739684046::1791854950::0::1::::SealScreen<>CanvasLayer<><>0<>0<><>::
 touch_controls.gd::GDScript::7807797715000305514::1792296638::0::1::::TouchControls<>CanvasLayer<><>0<>0<><>::
 ui.gd::GDScript::629704853395453959::1791569521::0::1::::UI<>RefCounted<><>0<>0<><>::
-::res://tests/::1792700271
+::res://tests/::1797695027
+bot_run.gd::GDScript::8380475548789833819::1797695010::0::1::::<>Node<><>0<>0<><>::
+bot_run.tscn::PackedScene::-1::1797695010::0::1::::<><><>0<>0<><>::res://tests/bot_run.gd
+dps_test.gd::GDScript::2453275376025959391::1797695010::0::1::::<>Node<><>0<>0<><>::
+dps_test.tscn::PackedScene::-1::1797695010::0::1::::<><><>0<>0<><>::res://tests/dps_test.gd
 fx_gallery.gd::GDScript::2280533885714315710::1792601602::0::1::::<>Node<><>0<>0<><>::
 fx_gallery.tscn::PackedScene::-1::1792110214::0::1::::<><><>0<>0<><>::res://tests/fx_gallery.gd
+README.md::TextFile::-1::1797695010::0::1::::<><><>0<>0<><>::
 script_sweep.gd::GDScript::4713087531813769147::1792599021::0::1::::<>Node<><>0<>0<><>::
 script_sweep.tscn::PackedScene::-1::1792599002::0::1::::<><><>0<>0<><>::res://tests/script_sweep.gd
+shots.gd::GDScript::8094985311345841751::1797695010::0::1::::<>Node<><>0<>0<><>::
+shots.tscn::PackedScene::-1::1797695010::0::1::::<><><>0<>0<><>::res://tests/shots.gd
 smoke.gd::GDScript::8517376512033230058::1791153419::0::1::::<>Node<><>0<>0<><>::
 smoke.tscn::PackedScene::-1::1790764031::0::1::::<><><>0<>0<><>::res://tests/smoke.gd
+stats_dump.gd::GDScript::8232894020789156581::1797695010::0::1::::<>Node<><>0<>0<><>::
+stats_dump.tscn::PackedScene::-1::1797695010::0::1::::<><><>0<>0<><>::res://tests/stats_dump.gd
