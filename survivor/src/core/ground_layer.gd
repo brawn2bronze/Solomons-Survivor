@@ -332,6 +332,11 @@ func _draw_candy(d: Dictionary, pos: Vector2) -> void:
 func _decal(d: Dictionary) -> void:
     var pos: Vector2 = d["pos"]
     match String(d["kind"]):
+        "custom":
+            # The owner draws it itself: d["draw"] = func(canvas, d). Keeps a kit's art next to its code (Bard, Druid).
+            var draw_cb: Callable = d["draw"]
+            if draw_cb.is_valid():
+                draw_cb.call(self, d)
         "web":
             var r: float = float(d["r"])
             var load_k: float = float(d.get("load", 0.0))

@@ -21,6 +21,8 @@ static func make(key: String) -> Ability:
         "flicker_strike": return FlickerStrike.new()
         "mycelium_net": return MyceliumNet.new()
         "worm_ride": return WormRide.new()
+        "bard_lute": return BardKit.Lute.new()
+        "rootquake": return DruidKit.Rootquake.new()
     return null
 
 

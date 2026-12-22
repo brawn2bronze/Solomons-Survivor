@@ -14,7 +14,7 @@ func _check(cond: bool, msg: String) -> void:
 
 func _ready() -> void:
     await get_tree().process_frame
-    _check(DB.characters.size() == 12, "expected 12 characters, got %d" % DB.characters.size())
+    _check(DB.characters.size() == 14, "expected 14 characters, got %d" % DB.characters.size())
     _check(DB.weapons.size() >= 10, "expected 10+ weapons")
     _check(DB.enemies.size() >= 8, "expected 8+ enemy types")
     for k in Audio.EVENTS.keys():

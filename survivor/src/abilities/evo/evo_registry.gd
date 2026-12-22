@@ -73,6 +73,18 @@ const READY := {
 	# fun_guy: saprotroph (NutrientBloom)
 	"nutrient_relay": true, "truffle_hunt": true, "fruiting_burst": true, "compost_heap": true,
 	"antibiotic_barrier": true, "digestive_enzymes": true, "honey_fungus": true, "parasitic_siphon": true,
+	# bard: bard_lute (BardKit.Lute)
+	"crescendo": true, "call_and_response": true, "earworm": true, "feedback": true,
+	"drum_roll": true, "standing_wave": true, "showstopper": true, "encore": true,
+	# bard: fancy_footwork (BardKit.Footwork)
+	"pirouette": true, "double_time": true, "mosh_pit": true, "grand_finale": true,
+	"pied_piper": true, "tip_jar": true, "flash_mob": true, "dance_off": true,
+	# druid: rootquake (DruidKit.Rootquake)
+	"impaler": true, "heartwood": true, "ancient_oak": true, "splinterstorm": true,
+	"thicket": true, "amber_tomb": true, "world_root": true, "strangler_fig": true,
+	# druid: wild_shape (DruidKit.WildShape)
+	"alpha": true, "stag_charge": true, "full_moon": true, "hunting_party": true,
+	"hibernate": true, "bear_swat": true, "grove_guardian": true, "antler_crown": true,
 }
 
 static func is_ready(id: String) -> bool:

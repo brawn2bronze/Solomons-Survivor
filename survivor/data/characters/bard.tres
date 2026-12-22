@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CharacterDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/character_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "bard"
+display_name = "Bard"
+title = "The Unhinged Minstrel"
+roster_order = 13
+roster_status = 2
+blurb = "Fast, fragile and far too cheerful. Bouncing notes, bursting chords, and footwork that makes the horde dance."
+sprite = "res://art/characters/bard.png"
+frames = 10
+frame_size = 64
+idle_cycle = [0, 1]
+run_cycle = [2, 6, 3, 7, 4, 8, 5, 9]
+idle_fps = 2.5
+run_fps = 14.0
+dir_sheet = true
+weapon_id = "bard_lute"
+passive_id = "fancy_footwork"
+base_stats = {"max_hp": 95, "move_speed": 118, "damage": 1.0, "defense": 0.0, "regen": 0.0, "area": 1.0, "cooldown": 1.0, "pickup_radius": 60, "luck": 0.0}
+flags = {}
+color = Color(0.93, 0.3, 0.55, 1)
+playstyles = ["Shredder: notes that bounce, grow and collide", "Headliner: marching chords and screen-wide stuns", "Crowd pleaser: make the horde dance, then collect the tips"]

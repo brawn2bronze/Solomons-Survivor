@@ -39,6 +39,7 @@ static func is_legendary_unlocked(id: String) -> bool:
 var world
 var def: CharacterDef
 var sprite: Sprite2D
+var dir_sprite: DirAnim        # set (and == sprite) for characters with an 8-direction sheet
 var visual_scale := 1.0
 var hp := 100.0
 var max_hp := 100.0
@@ -113,11 +114,16 @@ func setup(world_ref, character: CharacterDef) -> void:
 	base = def.base_stats.duplicate()
 	can_fly = bool(def.flags.get("flying", false))
 	flying = can_fly
-	sprite = Sprite2D.new()
-	sprite.texture = DB.texture(def.sprite)
-	sprite.hframes = maxi(6, int(def.frames))
-	sprite.offset = Vector2(0, -30)
-	sprite.frame = 0
+	if def.dir_sheet:
+		dir_sprite = DirAnim.new()
+		dir_sprite.setup(def.id)
+		sprite = dir_sprite
+	else:
+		sprite = Sprite2D.new()
+		sprite.texture = DB.texture(def.sprite)
+		sprite.hframes = maxi(6, int(def.frames))
+		sprite.offset = Vector2(0, -30)
+		sprite.frame = 0
 	add_child(sprite)
 	var hurtbox := Area2D.new()
 	hurtbox.name = "Hurtbox"
@@ -313,9 +319,28 @@ func is_walking() -> bool:
 func speed_ratio() -> float:
 	return clampf(vel.length() / maxf(stat("move_speed"), 1.0), 0.0, 1.4)
 
+## 8-direction characters (CharacterDef.dir_sheet): play the attack facing `dir`, squeezed so it fits in `max_time`.
+## Returns the seconds until its hit frame, so the weapon can land its effect on that frame. 0 for every other character.
+func play_attack(dir: Vector2, max_time: float = 9.0) -> float:
+	if dir_sprite == null:
+		return 0.0
+	if absf(dir.x) > 0.1:
+		facing_x = signf(dir.x)
+	return dir_sprite.attack(dir, max_time)
+
+
 func _animate(delta: float, _input: Vector2) -> void:
 	var moving := is_moving()
 	_anim += delta
+	if dir_sprite != null:
+		dir_sprite.tick(delta, vel if moving else Vector2.ZERO)
+		dir_sprite.scale = Vector2.ONE * visual_scale
+		_dust_t -= delta
+		if moving and _dust_t <= 0.0 and dash_t <= 0.0:
+			_dust_t = 0.16
+			world.fx.dust(global_position + Vector2(-facing_x * 4.0, 0))
+		_tint_sprite()
+		return
 	var has_fly := sprite.hframes >= 8
 	if flying and has_fly:
 		# Harpy airborne: frames 6-7 flap loop for BOTH idle and move,
@@ -341,6 +366,10 @@ func _animate(delta: float, _input: Vector2) -> void:
 	sprite.position.y = lerpf(sprite.position.y, bob, minf(1.0, delta * 12.0))
 	var sq := 1.0 + (sin(_anim * 22.0) * 0.045 if moving else sin(_anim * 5.0) * 0.02)
 	sprite.scale = Vector2(1.0 / sq, sq) * visual_scale
+	_tint_sprite()
+
+
+func _tint_sprite() -> void:
 	if _hurt_flash > 0.0:
 		sprite.modulate = Color(1.0, 0.35, 0.35)
 	elif invuln > 0.0 and dash_t <= 0.0:

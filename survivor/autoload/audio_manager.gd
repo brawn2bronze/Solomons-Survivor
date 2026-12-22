@@ -15,6 +15,24 @@ const EVENTS := {
     "screech": "res://audio/weapons/screech.wav",
     "skull_projectile": "res://audio/weapons/skull_projectile.wav",
     "goose_charge": "res://audio/weapons/goose_charge.wav",
+    # bard
+    "lute_chord": "res://audio/weapons/lute_chord.wav",
+    "lute_note": "res://audio/weapons/lute_note.wav",
+    "lute_burst": "res://audio/weapons/lute_burst.wav",
+    "bard_step": "res://audio/weapons/bard_step.wav",
+    "bard_charm": "res://audio/weapons/bard_charm.wav",
+    "bard_finale": "res://audio/weapons/bard_finale.wav",
+    "bard_cheer": "res://audio/weapons/bard_cheer.wav",
+    # druid
+    "root_quake": "res://audio/weapons/root_quake.wav",
+    "root_spike": "res://audio/weapons/root_spike.wav",
+    "oak_grow": "res://audio/weapons/oak_grow.wav",
+    "amber_shatter": "res://audio/weapons/amber_shatter.wav",
+    "wolf_bite": "res://audio/weapons/wolf_bite.wav",
+    "wolf_howl": "res://audio/weapons/wolf_howl.wav",
+    "bear_roar": "res://audio/weapons/bear_roar.wav",
+    "stag_charge": "res://audio/weapons/stag_charge.wav",
+    "spirit_shift": "res://audio/weapons/spirit_shift.wav",
     # enemies
     "goblin_hit": "res://audio/enemies/goblin_hit.wav",
     "skeleton_hit": "res://audio/enemies/skeleton_hit.wav",
@@ -54,6 +72,7 @@ const MUSIC := {
 const MIN_GAP := {
     "goblin_hit": 0.045, "skeleton_hit": 0.045, "dragon_hit": 0.07, "dinosaur_hit": 0.06, "enemy_death": 0.035,
     "xp_pickup": 0.02, "coin_pickup": 0.03, "revolver_shot": 0.04, "fang_bite": 0.05, "whip_crack": 0.08,
+    "lute_note": 0.05, "lute_burst": 0.06, "root_spike": 0.07, "amber_shatter": 0.08, "wolf_bite": 0.08, "bard_charm": 0.15,
 }
 const VOICES := 20
 const SETTINGS_PATH := "user://settings.cfg"

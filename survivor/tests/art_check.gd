@@ -7,11 +7,16 @@ extends Node
 ##   fx      the explosion (6 phases) and frost (8 phases) strips drawn in the world  -> fx.png     (needs a renderer)
 ##   census  headless: runs Act II and Act III forward and counts which defs spawn    (prints CENSUS lines)
 ##   blast   headless: dynamite + keg chest weapons, counts explosion sprites fired    (prints a BLAST line)
+##   sheet   a character strip (--sheet=bard --idle=0,1 --run=0,2,6) sliced like Player does, plus cycles -> sheet_<id>.png
+##           (prints SHEET lines per cell either way; the picture needs a renderer)
 ## Renderer modes on Linux without a display: wrap in `xvfb-run -a -s "-screen 0 1280x720x24"` and add
 ## `--rendering-method gl_compatibility --rendering-driver opengl3 --resolution 1280x720`.
 ## Run:  godot --path . --resolution 1280x720 res://tests/art_check.tscn -- --mode=foes --out=C:/temp/shots
 ##       godot --headless --path . --fixed-fps 60 res://tests/art_check.tscn -- --mode=census
 var mode := "foes"
+var sheet_id := "bard"
+var idle_arg := ""
+var run_arg := ""
 var out_dir := ProjectSettings.globalize_path("user://shots")
 var w: World
 
@@ -45,6 +50,9 @@ func _ready() -> void:
 		var s: String = a
 		if s.begins_with("--mode="): mode = s.substr(7)
 		elif s.begins_with("--out="): out_dir = s.substr(6)
+		elif s.begins_with("--sheet="): sheet_id = s.substr(8)
+		elif s.begins_with("--idle="): idle_arg = s.substr(7)
+		elif s.begins_with("--run="): run_arg = s.substr(6)
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	seed(7)
 	await _frames(2)
@@ -69,6 +77,8 @@ func _ready() -> void:
 			await _witch()
 		"witchsim":
 			await _witchsim()
+		"sheet":
+			await _sheet()
 	get_tree().quit(0)
 
 
@@ -284,6 +294,73 @@ func _blast() -> void:
 				starts += 1
 			was_active[i] = on
 	print("BLAST explosion_sprites_started=", starts, " enemies_alive=", w.enemies.alive_count())
+
+
+## A character strip (res://art/characters/<--sheet>.png) sliced the way Player does it (hframes = width / 64): every cell,
+## then the --idle and --run cycles in playing order, feet line marked. Prints per-cell lowest pixel row and whether the
+## art touches the cell edge (SHEET lines, headless-safe). The picture needs a renderer.
+func _sheet() -> void:
+	var tex: Texture2D = load("res://art/characters/%s.png" % sheet_id)
+	var n := int(tex.get_width() / 64)
+	print("SHEET ", sheet_id, " cells=", n, " size=", tex.get_size())
+	var img := tex.get_image()
+	for c in n:
+		var low := -1
+		var edge := false
+		for y in 64:
+			for x in 64:
+				if img.get_pixel(c * 64 + x, y).a > 0.0:
+					low = y
+					if x == 0 or x == 63 or y == 0 or y == 63:
+						edge = true
+		print("SHEET cell ", c, " lowest_row=", low, " edge_contact=", edge)
+	var bg := ColorRect.new()
+	bg.color = Color(0.1, 0.09, 0.15)
+	bg.size = Vector2(1280.0, 720.0)
+	add_child(bg)
+	var cells: Array = []
+	for c in n:
+		cells.append(c)
+	var y := 8.0
+	y = _sheet_row(tex, n, cells, y, "all cells (sliced by hframes)")
+	y = _sheet_row(tex, n, _ints(idle_arg), y, "idle cycle")
+	y = _sheet_row(tex, n, _ints(run_arg), y, "run cycle")
+	await _frames(4)
+	await _save("sheet_" + sheet_id)
+
+
+func _ints(s: String) -> Array:
+	var out: Array = []
+	for p in s.split(","):
+		if p != "":
+			out.append(int(p))
+	return out
+
+
+## One labelled row of sprite cells at 2x (9 per line); returns the y below it.
+func _sheet_row(tex: Texture2D, n: int, list: Array, y: float, label: String) -> float:
+	if list.is_empty():
+		return y
+	var l := Label.new()
+	l.text = label
+	l.position = Vector2(12.0, y)
+	add_child(l)
+	y += 22.0
+	for k in list.size():
+		var sp := Sprite2D.new()
+		sp.texture = tex
+		sp.hframes = n
+		sp.frame = int(list[k])
+		sp.centered = false
+		sp.scale = Vector2(2.0, 2.0)
+		sp.position = Vector2(12.0 + 128.0 * float(k % 9), y + 128.0 * floorf(float(k) / 9.0))
+		add_child(sp)
+		var ground := ColorRect.new()
+		ground.color = Color(0.45, 0.4, 0.6)
+		ground.size = Vector2(128.0, 1.0)
+		ground.position = sp.position + Vector2(0.0, 124.0)
+		add_child(ground)
+	return y + 128.0 * ceilf(float(list.size()) / 9.0) + 6.0
 
 
 ## Which enemy defs actually spawn in Acts II and III, how many of each, and when the first one showed up.

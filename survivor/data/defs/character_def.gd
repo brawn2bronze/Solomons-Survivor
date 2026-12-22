@@ -19,6 +19,9 @@ extends Resource
 @export var run_cycle: Array = []
 @export var idle_fps: float = 2.5
 @export var run_fps: float = 11.0
+## True = in the arena the player uses art/characters/<id>_anim.png (8 directions, idle / walk / attack, see DirAnim).
+## `sprite` above still serves the menus and portraits.
+@export var dir_sheet: bool = false
 @export var weapon_id: String = ""
 @export var passive_id: String = ""
 ## keys: max_hp, move_speed, damage, defense, regen, area, cooldown, pickup_radius, luck

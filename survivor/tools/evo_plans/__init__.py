@@ -3,9 +3,9 @@
 Add a character: create <character_id>.py with OPTIONS and CAPS, append the module
 to PLAN_MODULES, then run `python tools/evo.py check` and `python tools/check_evo.py`.
 """
-from . import fun_guy, jack
+from . import bard, druid, fun_guy, jack
 
-PLAN_MODULES = (jack, fun_guy)
+PLAN_MODULES = (jack, fun_guy, bard, druid)
 
 PLAN_OPTIONS = [o for m in PLAN_MODULES for o in m.OPTIONS]
 

@@ -545,6 +545,9 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 			world.fx.emit(e.pos + Vector2(randf_range(-4.0, 4.0), -e.radius), Vector2(0, -34.0), 0.35, 2.2, Color(1.0, 0.55, 0.18), 1, 1.0)
 	if e.infect_t > 0.0:
 		e.infect_t -= delta
+	var lured: bool = e.marks.has("taunt") and float(d.boss_time) <= 0.0   # chases a decoy (Druid's Grove Guardian), cannot touch the player meanwhile
+	if lured:
+		pp = (e.marks["taunt"] as Dictionary)["pos"]
 	var to_p := pp - e.pos
 	var dist := to_p.length()
 	var dir := to_p / maxf(dist, 0.001)
@@ -594,7 +597,7 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 	e.pos += (e.vel + e.knock) * delta
 	e.knock *= exp(-8.0 * delta)
 	# contact damage (blink vanish cannot touch while vanished; glitch fodder always touches)
-	if e.contact_cd <= 0.0 and e.stun <= 0.0 and e.fear <= 0.0 and dist < e.radius + PLAYER_RADIUS and not (String(d.behavior) == "blink" and e.state == 1) and not player.untargetable:
+	if not lured and e.contact_cd <= 0.0 and e.stun <= 0.0 and e.fear <= 0.0 and dist < e.radius + PLAYER_RADIUS and not (String(d.behavior) == "blink" and e.state == 1) and not player.untargetable:
 		e.contact_cd = 0.75
 		player.take_damage(e.dmg * e.contact_mult, d.height == 1 or d.can_hit_flying, d.display_name, e.pos)
 	# visuals
@@ -642,7 +645,9 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 		sp.material = flash_material()
 	elif sp.material != null:
 		sp.material = null
-	if e.stun > 0.0:
+	if e.marks.has("dancing"):
+		sp.modulate = Color(1.0, 0.78, 0.92)
+	elif e.stun > 0.0:
 		sp.modulate = Color(0.75, 0.85, 1.0)
 	elif is_blink_vanished:
 		sp.modulate = Color(1.0, 1.0, 1.0, 0.0)

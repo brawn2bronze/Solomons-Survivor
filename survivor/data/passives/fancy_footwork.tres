@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="PassiveDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/passive_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "fancy_footwork"
+display_name = "Fancy Footwork"
+description = "A ring closes on your feet with the beat. Turn as it lands to gain Groove (attack speed, 4 stacks). Getting hit costs one."
+behavior = "footwork"
+audio_event = "bard_step"
+base = {"damage": 16.0, "beat": 1.2, "window": 0.24, "max_groove": 4, "groove_speed": 0.06, "grace": 4, "step_radius": 0.0, "dancers": 0, "dance_time": 2.0, "charm_range": 190.0, "charm_cd": 3.5}
+branches = [{"id": "a", "name": "Dance Fever", "desc": "On-beat steps stomp the ground, hurting and shoving everything close.", "on_pick": {"step_radius": ["set", 66.0], "damage": ["mul", 1.2]}, "per_level": {"step_radius": ["add", 2.0]}, "flags": {}, "evo1": [{"id": "pirouette", "name": "Pirouette", "desc": "On-beat steps become a quick dodge that slips through enemies unharmed.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"pirouette": {"distance": 64.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "double_time", "name": "Double Time", "desc": "At full Groove the beat comes twice as fast.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"double_time": {"period_mult": 0.5}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "mosh_pit", "name": "Mosh Pit", "desc": "8 on-beat steps in a row whirl nearby enemies around you for 5s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"mosh_pit": {"steps": 8, "life": 5.0, "radius": 130.0, "mult": 0.6, "spin": 3.4}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "grand_finale", "name": "Grand Finale", "desc": "Stand still at full Groove to spend it all on one huge blast.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"grand_finale": {"hold": 0.5, "radius": 175.0, "mult": 5.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}, {"id": "b", "name": "Crowd Pleaser", "desc": "At full Groove, on-beat steps make the 3 nearest enemies dance helplessly.", "on_pick": {"dancers": ["set", 3.0]}, "per_level": {"dance_time": ["add", 0.08], "dancers": ["add", 0.25]}, "flags": {}, "evo1": [{"id": "pied_piper", "name": "Pied Piper", "desc": "Dancers follow you in a line for 2s longer, and each one takes one hit for you.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"pied_piper": {"extra_time": 2.0, "block_range": 90.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "tip_jar", "name": "Tip Jar", "desc": "Enemies killed while dancing drop a heart that heals 3%.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"tip_jar": {"heal_pct": 0.03, "max_tips": 8, "life": 8.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "flash_mob", "name": "Flash Mob", "desc": "A dancer that dies passes the dance to two more enemies.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"flash_mob": {"spread": 2, "range": 140.0, "max_gen": 3, "max_dancers": 12}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "dance_off", "name": "Dance-Off", "desc": "Challenges a nearby elite: 3 on-beat steps deal it massive damage.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"dance_off": {"steps": 3, "time": 9.0, "range": 280.0, "mult": 6.0, "elite_pct": 0.35, "boss_pct": 0.03, "cooldown": 6.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}]
+level_scaling = {"damage": ["mul", 1.1], "groove_speed": ["add", 0.004]}
+max_level = 8
+color = Color(0.25, 0.88, 0.82, 1)
+icon = "res://art/passives/fancy_footwork.png"
+icon_frames = 1
+icon_fps = 8.0
+preview_kind = "static"
+caps = {"groove_speed": [0.0, 0.1], "dance_time": [0.0, 3.2], "dancers": [0, 6], "step_radius": [0.0, 95.0]}

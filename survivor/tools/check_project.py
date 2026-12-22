@@ -31,6 +31,8 @@ def open_image(rel):
 
 SPEC_AUDIO = """weapons/revolver_shot.wav weapons/katana_slash.wav weapons/hand_cannon.wav weapons/whip_crack.wav weapons/greatsword_swing.wav
 weapons/lightning_bolt.wav weapons/fang_bite.wav weapons/horn_swipe.wav weapons/screech.wav weapons/skull_projectile.wav weapons/goose_charge.wav
+weapons/lute_chord.wav weapons/lute_note.wav weapons/lute_burst.wav weapons/bard_step.wav weapons/bard_charm.wav weapons/bard_finale.wav weapons/bard_cheer.wav
+weapons/root_quake.wav weapons/root_spike.wav weapons/oak_grow.wav weapons/amber_shatter.wav weapons/wolf_bite.wav weapons/wolf_howl.wav weapons/bear_roar.wav weapons/stag_charge.wav weapons/spirit_shift.wav
 enemies/goblin_hit.wav enemies/skeleton_hit.wav enemies/dragon_hit.wav enemies/dinosaur_hit.wav enemies/enemy_death.wav enemies/elite_enemy_spawn.wav
 player/player_hit.wav player/player_death.wav player/xp_pickup.wav player/level_up.wav player/character_select.wav player/frog-fart.wav player/coin_pickup.wav
 music/ambient_loop.ogg music/boss_music.ogg music/menu_music.ogg
@@ -128,13 +130,13 @@ chars = {os.path.basename(p)[:-5]: parse_tres(p) for p in glob.glob(ROOT + "/dat
 weapons = {os.path.basename(p)[:-5]: parse_tres(p) for p in glob.glob(ROOT + "/data/weapons/*.tres")}
 passives = {os.path.basename(p)[:-5]: parse_tres(p) for p in glob.glob(ROOT + "/data/passives/*.tres")}
 enemies = {os.path.basename(p)[:-5]: parse_tres(p) for p in glob.glob(ROOT + "/data/enemies/*.tres")}
-if len(chars) != 12: err(f"expected 12 characters, found {len(chars)}")
+if len(chars) != 14: err(f"expected 14 characters, found {len(chars)}")
 if len(weapons) < 10: err(f"expected 10+ weapons, found {len(weapons)}")
 if len(enemies) < 8: err(f"expected 8+ enemies, found {len(enemies)}")
 if not any(e.get("is_elite") == "true" and e.get("height") == "1" for e in enemies.values()): err("no aerial elite enemy")
 if not any(e.get("is_elite") == "true" and e.get("can_hit_flying") == "true" for e in enemies.values()): err("no elite that can hit flying units")
 behaviors_src = open(ROOT + "/src/abilities/weapon_behaviors.gd").read() + open(ROOT + "/src/abilities/passive_behaviors.gd").read()
-keys = set(re.findall(r'"(\w+)": return \w+\.new\(\)', behaviors_src))
+keys = set(re.findall(r'"(\w+)": return [\w.]+\.new\(\)', behaviors_src))
 for cid, c in chars.items():
     w, p = c["weapon_id"].strip('"'), c["passive_id"].strip('"')
     if w not in weapons: err(f"{cid}: weapon '{w}' missing")
@@ -265,7 +267,7 @@ for f in gd_files:
     if any(v != 0 for v in depth.values()): err(f"{rel}: unbalanced brackets {depth}")
     for m in re.finditer(r'^extends (\w+)', t, re.M):
         base = m.group(1)
-        if base[0].isupper() and base not in class_names and base not in ("Node", "Node2D", "Resource", "RefCounted", "Control", "CanvasLayer", "VBoxContainer", "HBoxContainer", "SceneTree"): err(f"{rel}: unknown base class {base}")
+        if base[0].isupper() and base not in class_names and base not in ("Node", "Node2D", "Sprite2D", "Resource", "RefCounted", "Control", "CanvasLayer", "VBoxContainer", "HBoxContainer", "SceneTree"): err(f"{rel}: unknown base class {base}")
 # ---- 4b. `:=` using an untyped loop variable (review list, not auto-fail) -------------------------
 review = []
 for f in gd_files:

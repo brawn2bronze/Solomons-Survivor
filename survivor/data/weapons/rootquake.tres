@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/weapon_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "rootquake"
+display_name = "Rootquake"
+description = "Slams the staff: a line of roots tears toward the nearest enemy, damaging and slowing everything on it."
+behavior = "rootquake"
+audio_event = "root_quake"
+base = {"damage": 26.0, "reload_time": 1.8, "length": 190.0, "width": 26.0, "lines": 1, "spread": 26.0, "slow": 0.6, "slow_time": 1.4}
+branches = [{"id": "a", "name": "Bramble Lance", "desc": "One longer, wider, much heavier line.", "on_pick": {"length": ["add", 90.0], "width": ["add", 8.0], "damage": ["mul", 1.4]}, "per_level": {"length": ["add", 6.0], "damage": ["mul", 1.02]}, "flags": {}, "evo1": [{"id": "impaler", "name": "Impaler", "desc": "The tip bursts up under the farthest enemy it hit, dealing 80% more damage and pinning it for 1.5s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"impaler": {"pin": 1.5, "mult": 0.8}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "heartwood", "name": "Heartwood", "desc": "The roots pull back to your staff and hit everything a second time.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"heartwood": {"pause": 0.22, "mult": 0.7}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "ancient_oak", "name": "Ancient Oak", "desc": "Every 5th slam grows an oak for 7s. Enemies and shots cannot pass it.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"ancient_oak": {"every": 5, "life": 7.0, "max_oaks": 2, "block": 34.0, "burst": 72.0, "mult": 1.6}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "splinterstorm", "name": "Splinterstorm", "desc": "Slams leave thorns behind. They explode when a later slam runs past them.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"splinterstorm": {"stubs": 4, "max_stubs": 20, "life": 7.0, "trip": 46.0, "radius": 50.0, "mult": 0.6}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}, {"id": "b", "name": "Overgrowth", "desc": "The slam sends out three spreading lines.", "on_pick": {"lines": ["set", 3.0]}, "per_level": {"length": ["add", 4.0]}, "flags": {}, "evo1": [{"id": "thicket", "name": "Thicket", "desc": "Thorns fill the gaps between the lines for 3.5s, slowing and cutting.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"thicket": {"life": 3.5, "max_hedges": 2, "slow": 0.5, "mult": 0.16}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "amber_tomb", "name": "Amber Tomb", "desc": "Enemies killed by roots turn to amber: they block the way, then shatter.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"amber_tomb": {"life": 2.4, "max_statues": 10, "radius": 54.0, "mult": 0.6}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "world_root", "name": "World Root", "desc": "Every 6th slam tears out in 8 directions, 25% longer.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"world_root": {"every": 6, "lines": 8, "length_mult": 1.25}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "strangler_fig", "name": "Strangler Fig", "desc": "Everything one slam catches is dragged together into a knot.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"strangler_fig": {"time": 0.6, "pull": 95.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}]
+level_scaling = {"damage": ["mul", 1.1]}
+max_level = 8
+color = Color(0.45, 0.8, 0.35, 1)
+icon = "res://art/weapons/rootquake.png"
+icon_frames = 1
+icon_fps = 8.0
+preview_kind = "static"
+caps = {"reload_time": [1.1, 15.0], "length": [0.0, 400.0], "lines": [0, 5], "width": [0.0, 52.0]}

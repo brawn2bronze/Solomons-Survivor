@@ -18,6 +18,8 @@ static func make(key: String) -> Ability:
         "turds": return Turds.new()
         "candy_trail": return CandyTrail.new()
         "nutrient_bloom": return NutrientBloom.new()
+        "footwork": return BardKit.Footwork.new()
+        "wild_shape": return DruidKit.WildShape.new()
     return null
 
 

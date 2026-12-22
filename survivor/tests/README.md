@@ -40,6 +40,8 @@ other checks pass while it is wrong; this one reports the file and line.
 | --- | --- | --- |
 | `shots.tscn` | Renders one screen to a PNG: `menu`, `select`, `hud`, `evo`, `levelup`, `boss`, `actclear`, `finale`, `gameover` | `$G --path . --resolution 1280x720 res://tests/shots.tscn -- --shot=boss --out=shots` |
 | `fx_gallery.tscn` | The FX lab: pick a character and effect, preview kill, projectile, muzzle and arc skins, publish values into the `.tres` | Open in the editor and run the scene (F6) |
+| `bard_druid_check.tscn` | Bard and Druid kits steered with real move input: `--mode=base`, `--mode=evos` (all 32 options, headless), `--mode=shots` (a picture of each) | `$G --headless --path . --fixed-fps 60 res://tests/bard_druid_check.tscn -- --mode=evos` |
+| `anim_viewer.tscn` | Walk the Bard and Druid around with their 8-direction sheets: WASD, SPACE attacks, TAB swaps | Open in the editor and run the scene (F6); `-- --selftest` headless checks rows, columns and hit timing |
 
 `shots` needs a renderer, so it does not take `--headless`. On Linux without a display, prefix it with
 `xvfb-run -a -s "-screen 0 1280x720x24"` and add `--rendering-method gl_compatibility --rendering-driver opengl3`.
@@ -47,5 +49,9 @@ The overlays are opened with dev helpers, so a shot shows layout, not a real pla
 
 ## Known state
 
-`check_calls.py` currently reports `enemies.query_segment()` at `src/abilities/weapon_behaviors.gd:1611` (the Lightning
-Lance evo). It exits 1 until that method exists or the call is changed.
+`check_calls.py` is clean (it used to flag the missing `enemies.query_segment()` behind the Lightning Lance evo).
+
+- `dps_test` runs 12 s per scenario, so abilities on a long timer (Pirate Crew every 14 s, Phantom Broadside every 18 s)
+  land inside the window or miss it, and their rows swing between runs. Judge those with `bot_run` or a longer `--dur`.
+- Percent-of-max-HP evos (Five-Point Palm, Lethal Dose, Final Judgement) read huge here because the pool has 4000x HP.
+  Defensive evos (Faraday Cage, Man Overboard, Bulwark Stance) read low because the test only counts damage dealt.

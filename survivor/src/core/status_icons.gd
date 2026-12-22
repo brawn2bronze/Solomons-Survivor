@@ -109,6 +109,8 @@ func _process(delta: float) -> void:
 
 
 func _enemy_tex(e) -> Texture2D:
+	if e.marks.has("dancing"):      # the Bard's dancers wear music notes instead (BardKit.Footwork draws them)
+		return null
 	if e.stun > 0.0:
 		return _tex_stun
 	if e.fear > 0.0:

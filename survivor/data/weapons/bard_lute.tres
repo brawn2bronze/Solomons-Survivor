@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/weapon_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "bard_lute"
+display_name = "Three-Chord Lute"
+description = "One big note at the nearest enemy, then two quick notes that bounce from foe to foe."
+behavior = "bard_lute"
+audio_event = "lute_chord"
+base = {"damage": 17.0, "reload_time": 1.25, "range": 300.0, "notes": 2, "note_mult": 0.5, "bounces": 2, "bounce_range": 130.0, "radius": 0.0}
+branches = [{"id": "a", "name": "Shredder", "desc": "Quick notes hit harder and bounce more.", "on_pick": {"bounces": ["add", 2], "note_mult": ["add", 0.1]}, "per_level": {"bounces": ["add", 0.34], "note_mult": ["add", 0.015]}, "flags": {}, "evo1": [{"id": "crescendo", "name": "Crescendo", "desc": "Every bounce makes a note hit 40% harder, up to 4 times the damage.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"crescendo": {"gain": 0.4, "max_mult": 4.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "call_and_response", "name": "Call and Response", "desc": "Spent notes fly back to you. Catch one and your next attack plays an extra note (up to 2).", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"call_and_response": {"catch_radius": 34.0, "max_bonus": 2, "home_mult": 0.25}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "earworm", "name": "Earworm", "desc": "A tune sticks in the toughest enemy for 6s, hurting it and everything near it. When it dies the tune jumps on.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"earworm": {"life": 6.0, "every": 0.8, "mult": 0.6, "radius": 60.0, "jump_range": 200.0, "max_jumps": 4}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "feedback", "name": "Feedback", "desc": "Quick notes fly in pairs. Where two cross paths, they blow up.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"feedback": {"cross_dist": 28.0, "radius": 52.0, "mult": 0.7}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}, {"id": "b", "name": "Power Chord", "desc": "The big note bursts where it lands.", "on_pick": {"radius": ["set", 52.0], "damage": ["mul", 1.15]}, "per_level": {"radius": ["add", 3.0]}, "flags": {}, "evo1": [{"id": "drum_roll", "name": "Drum Roll", "desc": "The chord bursts three times, marching forward.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"drum_roll": {"steps": 3, "stride": 52.0, "gap": 0.16, "mult": 0.7}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "standing_wave", "name": "Standing Wave", "desc": "Each chord leaves a wall of humming strings for 3s that stops shots and slows whatever crosses it.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"standing_wave": {"length": 130.0, "life": 3.0, "max_walls": 3, "slow": 0.5, "mult": 0.25}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "showstopper", "name": "Showstopper", "desc": "Every 6th chord stuns everything on screen for 1.2s (bosses immune).", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"showstopper": {"every": 6, "radius": 420.0, "stun": 1.2}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "encore", "name": "Encore", "desc": "A chord that kills 5 or more replays itself on the next big pack, up to 3 times.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"encore": {"kills": 5, "max_chain": 3}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}]
+level_scaling = {"damage": ["mul", 1.1]}
+max_level = 8
+color = Color(0.93, 0.3, 0.55, 1)
+icon = "res://art/weapons/bard_lute.png"
+icon_frames = 1
+icon_fps = 8.0
+preview_kind = "static"
+caps = {"reload_time": [0.75, 15.0], "bounces": [0, 8], "radius": [0.0, 95.0], "notes": [0, 5]}

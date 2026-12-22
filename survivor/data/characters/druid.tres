@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="CharacterDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/character_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "druid"
+display_name = "Druid"
+title = "Warden of the Old Wood"
+roster_order = 14
+roster_status = 2
+blurb = "Slow and steady. Roots tear the ground open ahead of him, and how he moves decides which spirit fights beside him."
+sprite = "res://art/characters/druid.png"
+frames = 10
+frame_size = 64
+idle_cycle = [0, 1]
+run_cycle = [2, 6, 3, 7, 4, 8, 5, 9]
+idle_fps = 2.0
+run_fps = 11.0
+dir_sheet = true
+weapon_id = "rootquake"
+passive_id = "wild_shape"
+base_stats = {"max_hp": 145, "move_speed": 90, "damage": 1.1, "defense": 1.0, "regen": 1.0, "area": 1.0, "cooldown": 1.0, "pickup_radius": 55, "luck": 0.0}
+flags = {}
+color = Color(0.45, 0.8, 0.35, 1)
+playstyles = ["Lancer: pin a line, then rip the roots back through it", "Overgrowth: thorns, amber and knots hold the whole field", "Shapeshifter: weave, run and stop to keep the right spirit out"]

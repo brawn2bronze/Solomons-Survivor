@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="PassiveDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/passive_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "wild_shape"
+display_name = "Wild Shape"
+description = "Your feet call the spirit. Run: the Stag tramples. Stand still: the Bear takes 35% less damage. Weave near enemies: the Wolf bites."
+behavior = "wild_shape"
+audio_event = "spirit_shift"
+base = {"damage": 13.0, "wolf_range": 95.0, "wolf_rate": 0.9, "stag_delay": 0.9, "stag_speed": 0.12, "trample_radius": 26.0, "trample_mult": 0.8, "bear_delay": 0.45, "bear_taken": 0.65}
+branches = [{"id": "a", "name": "The Hunt", "desc": "The Wolf bites faster and harder, the Stag runs faster and wider.", "on_pick": {"damage": ["mul", 1.4], "wolf_rate": ["mul", 0.8], "stag_speed": ["add", 0.08], "trample_radius": ["add", 8.0]}, "per_level": {"wolf_rate": ["mul", 0.97], "stag_speed": ["add", 0.005]}, "flags": {}, "evo1": [{"id": "alpha", "name": "Alpha", "desc": "Wolf bites mark prey for 6s. Your roots hit marked enemies 50% harder.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"alpha": {"time": 6.0, "taken": 1.5}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "stag_charge", "name": "Stag Charge", "desc": "After running for 2s a spirit stag charges ahead, tossing enemies aside.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"stag_charge": {"run": 2.0, "distance": 340.0, "width": 28.0, "mult": 2.5, "cooldown": 3.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "full_moon", "name": "Full Moon", "desc": "Every 30s all three spirits walk with you at once for 6s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"full_moon": {"every": 30.0, "life": 6.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "hunting_party", "name": "Hunting Party", "desc": "Changing spirit sends two wolves after elites, or the toughest enemy around, for 6s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"hunting_party": {"wolves": 2, "max_wolves": 6, "life": 6.0, "every": 0.6, "mult": 0.7, "cooldown": 4.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}, {"id": "b", "name": "Old Bear", "desc": "The Bear answers sooner and shrugs off half of all damage.", "on_pick": {"bear_taken": ["set", 0.5], "bear_delay": ["set", 0.25], "damage": ["mul", 1.15]}, "per_level": {"bear_taken": ["add", -0.012]}, "flags": {}, "evo1": [{"id": "hibernate", "name": "Hibernate", "desc": "Standing as the Bear heals 2% a second and blocks one hit every 8s.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"hibernate": {"regen": 0.02, "ward_cd": 8.0}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "bear_swat", "name": "Bear Swat", "desc": "The Bear swats away anything that gets close.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"bear_swat": {"range": 34.0, "reach": 72.0, "every": 0.8, "mult": 1.8}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}], "evo2": [{"id": "grove_guardian", "name": "Grove Guardian", "desc": "When you walk away the Bear stays behind for 5s, drawing enemies to it and swatting them.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"grove_guardian": {"min_time": 0.4, "life": 5.0, "max_guards": 2, "lure": 190.0, "every": 1.0, "mult": 1.2}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}, {"id": "antler_crown", "name": "Antler Crown", "desc": "Changing spirit bursts a crown of antlers around you, clearing shots and shoving enemies.", "ops": {}, "ops2": {}, "ops3": {}, "flags": {"antler_crown": {"radius": 130.0, "mult": 0.8, "cooldown": 1.5}}, "icon": "", "icon_frames": 1, "icon_fps": 8.0}]}]
+level_scaling = {"damage": ["mul", 1.1]}
+max_level = 8
+color = Color(0.6, 0.95, 0.8, 1)
+icon = "res://art/passives/wild_shape.png"
+icon_frames = 1
+icon_fps = 8.0
+preview_kind = "static"
+caps = {"wolf_rate": [0.45, 15.0], "bear_taken": [0.3, 1.0], "stag_speed": [0.0, 0.35]}
