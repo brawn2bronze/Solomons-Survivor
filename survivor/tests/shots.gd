@@ -3,7 +3,7 @@ extends Node
 ## Needs a renderer, so no --headless. Linux without a display: wrap in `xvfb-run -a -s "-screen 0 1280x720x24"`
 ## and add `--rendering-method gl_compatibility --rendering-driver opengl3`.
 ## Run:  godot --path . --resolution 1280x720 res://tests/shots.tscn -- --shot=boss --out=C:/temp/shots
-## Shots: menu, select, hud, evo, levelup, boss, actclear, finale, gameover (one shot per run).
+## Shots: menu, select, locked, unlock, hud, evo, levelup, boss, actclear, finale, gameover (one shot per run).
 ## Overlays are opened with the dev helpers, so they show layout, not a real playthrough.
 ## Default output folder is user://shots.
 var shot := "menu"
@@ -54,6 +54,20 @@ func _ready() -> void:
 			m._show_select()
 			await _frames(40)
 			await _save("select")
+		"locked":
+			Meta._tally["frogs"] = 23      # memory only: never marked dirty, so the real save is untouched
+			var cs := CharacterSelect.new()
+			add_child(cs)
+			cs._select(9, false)
+			await _frames(20)
+			await _save("locked")
+		"unlock":
+			_new_world("cowboy")
+			_ring("goblin", 30, 120.0, 380.0)
+			await _frames(30)
+			(w.get_children().filter(func(n): return n is UnlockToast)[0] as UnlockToast).push("goose")
+			await _frames(110)
+			await _save("unlock")
 		"hud":
 			_new_world("wizard")
 			w.dev_set_kit("weapon", 16, 0, 0, 0)
@@ -92,12 +106,12 @@ func _ready() -> void:
 			await _save("boss")
 		"actclear":
 			_new_world("paladin")
-			w.act_clear.show_clear(DB.acts[0], DB.acts[1], 120, false, "Bone Broker")
+			w.act_clear.show_clear(DB.acts[0], DB.acts[1], 120, false, String(DB.enemies["bone_broker"].display_name))
 			await _frames(60)
 			await _save("actclear")
 		"finale":
 			_new_world("paladin")
-			w.act_clear.show_clear(DB.acts[2], DB.acts[3], 480, true, "Belial")
+			w.act_clear.show_clear(DB.acts[2], DB.acts[3], 480, true, String(DB.enemies["belial"].display_name), "Survived 23:03   -   Level 47   -   53096 kills")
 			await _frames(60)
 			await _save("finale")
 		"gameover":

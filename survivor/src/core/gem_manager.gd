@@ -164,9 +164,13 @@ func _draw() -> void:
 		var c := _color(g.value)
 		var s: float = 3.4 + minf(4.0, log(float(g.value) + 1.0) * 1.3)
 		var bob := sin(g.t * 4.0) * 1.2 if g.state == 0 else 0.0
-		var p: Vector2 = g.pos + Vector2(0, bob)
 		var pop := clampf(g.spawn_t * 8.0, 0.2, 1.0)
 		s *= pop
+		# Draw in gem-local space: the engine triangulates with absolute coordinates, so far from the
+		# origin (a few thousand px) the small highlight triangle lost its area to float rounding and
+		# logged "Invalid polygon data, triangulation failed" every frame for fresh gems.
+		draw_set_transform(g.pos + Vector2(0, bob))
+		var p := Vector2.ZERO
 		# Phase-3 perf: the alpha halo is the priciest primitive per gem (fill-rate).
 		# Small gems keep diamond + highlight + outline; halo stays on value >= 5
 		# where it is actually visible.
@@ -176,3 +180,4 @@ func _draw() -> void:
 		draw_colored_polygon(pts, c)
 		draw_colored_polygon(PackedVector2Array([p + Vector2(0, -s), p + Vector2(s * 0.75, 0), p + Vector2(0, -s * 0.1)]), c.lightened(0.5))
 		draw_polyline(PackedVector2Array([pts[0], pts[1], pts[2], pts[3], pts[0]]), c.darkened(0.45), 1.0)
+	draw_set_transform(Vector2.ZERO)

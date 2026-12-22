@@ -131,6 +131,7 @@ func _despawn(f: Frog) -> void:
 ## Eaten: comic fart, flat heal, a puff of green, gone.
 func _eat(f: Frog) -> void:
 	_despawn(f)
+	Meta.tally("frogs")
 	Audio.sfx("frog_fart", -4.0, randf_range(0.94, 1.08), 0.0)
 	if player != null and not player.dead:
 		player.heal(HEAL)

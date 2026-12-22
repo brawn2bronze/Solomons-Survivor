@@ -13,6 +13,8 @@ const LUCK_BONUS := 0.30        ## luck x this = chance the dropped coin is wort
 const ELITE_PIECES := 6         ## coins in an elite's shower when its def sets no coin_drop
 const ELITE_VALUE := 2          ## value of each elite-shower coin
 const JACKPOT_PIECES := 16      ## a def.coin_drop total is split across this many coins
+const SIPHON_DROP := 0.10       ## Soul Siphon: +10% drop chance (added like Demon's Folly)
+const BARGAIN_DOUBLE := 0.05    ## Asmodeus's Bargain: chance a dropped coin is worth double
 const COLLECT_R := 17.0
 const SPARK_COLOR := Color(0.7, 0.4, 1.0)
 
@@ -62,11 +64,15 @@ func on_enemy_killed(e) -> void:
         return
     var luck: float = maxf(0.0, world.player.stat("luck"))
     var drop_chance: float = BASE_CHANCE + luck * LUCK_CHANCE + Meta.get_seal_bonus("demons_folly")
+    if Meta.get_seal_level("soul_siphon") > 0:
+        drop_chance += SIPHON_DROP
     if randf() >= drop_chance:
         return
     var value := 1
     if randf() < luck * LUCK_BONUS:
         value = 2
+    if Meta.get_seal_level("asmodeus_bargain") > 0 and randf() < BARGAIN_DOUBLE:
+        value *= 2
     value = maxi(1, int(round(float(value) * rmult)))
     _spawn(e.pos, value, Vector2.from_angle(randf() * TAU) * randf_range(20.0, 50.0))
 

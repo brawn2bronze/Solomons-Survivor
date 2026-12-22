@@ -56,6 +56,7 @@ var run_coins := 0         # escrow: Fragments collected this run (HUD + game ov
 var run_lost := 0          # Fragments forfeited on death (escrow, non-dev): shown on the game-over screen
 var run_banked := 0        # Fragments actually banked by bank_run(): shown on the victory screen
 var market_unlocked_now := false   # this run's boss kill opened the Black Market
+var survivors_unlocked: Array[String] = []   # display names of heroes unlocked this run (run summary)
 var decals: Array = []
 var cam_pos := Vector2.ZERO
 var _shake := 0.0
@@ -173,6 +174,8 @@ func start(char_id: String) -> void:
 	add_child(act_clear)
 	act_clear.descend.connect(_on_clear_descend)
 	act_clear.withdraw.connect(_on_clear_withdraw)
+	add_child(UnlockToast.new())
+	Meta.survivor_unlocked.connect(_on_survivor_unlocked)
 	player.leveled_up.connect(_on_level_up)
 	player.died.connect(_on_died)
 	if Game.dev_active:
@@ -231,6 +234,8 @@ func _apply_meta_loadout() -> String:
 	if Game.dev_active:
 		return ""
 	var start_bonus := Meta.get_seal_bonus("temporal_loops")
+	if Meta.get_seal_level("echoes_of_past") > 0:
+		start_bonus += 0.20    # Echoes of the Past: "Start with +20% XP" (its +5% XP gain is the stat hook)
 	if start_bonus > 0.0 and player != null:
 		player.xp = mini(player.xp_next - 1, maxi(0, int(float(player.xp_next) * start_bonus)))
 	var parts: Array[String] = []
@@ -538,16 +543,22 @@ func _on_boss_defeated(e) -> void:
 		announce("%s SLAIN" % String(e.def.display_name).to_upper(), false)
 
 
+func _on_survivor_unlocked(hero_id: String) -> void:
+	survivors_unlocked.append(String(DB.characters[hero_id].display_name))
+
+
 # ------------------------------------------------------------------ level up + treasure chests
 func _on_level_up() -> void:
 	if no_levels:
 		_pending_levels = 0
 		return
 	_pending_levels += 1
+	Meta.tally_best("best_level", player.level)
 	_maybe_open_picker()
 
 
 func on_chest_opened(at: Vector2) -> void:
+	Meta.tally("chests")
 	_pending_chests += 1
 	_chest_pos = at
 	_maybe_open_picker()
@@ -1142,7 +1153,8 @@ func run_clear_beat(def) -> void:
 	var forced: bool = not acts.next_is_playable()
 	sim_running = false
 	get_tree().paused = true
-	act_clear.show_clear(acts.current(), next, run_coins, forced, String(def.display_name))
+	var recap := "Survived %d:%02d   -   Level %d   -   %d kills" % [floori(run_time / 60.0), int(run_time) % 60, player.level, player.kills]
+	act_clear.show_clear(acts.current(), next, run_coins, forced, String(def.display_name), recap)
 
 
 ## Descend: same run continues into the next act (clock resumes from its start,
@@ -1193,6 +1205,7 @@ func _on_died() -> void:
 		# Escrow forfeit: unbanked Fragments are lost; the Meta balance is untouched.
 		run_lost = run_coins
 		run_coins = 0
+	Meta.tally("deaths")
 	Meta.flush()
 	sim_running = false
 	Audio.stop_music(1.0)

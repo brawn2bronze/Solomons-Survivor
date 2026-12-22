@@ -37,7 +37,7 @@ E('six_shooter', 'a', 2, 'showdown', 'Showdown', 'Marks the toughest enemy in ra
 E('six_shooter', 'b', 1, 'ricochet_rounds', 'Ricochet Rounds', "A bullet's final pierce bounces once to the nearest enemy within 140px at 60%.", 'Bullet path with a bounce angle', bounces=1, range=140.0, mult=0.6)
 E('six_shooter', 'b', 1, 'long_barrel', 'Long Barrel', '+25% range; bullets gain damage with distance traveled (capped at +60%).', 'Long barrel with distance ticks', range_mult=1.25, per_100px=0.1, cap=0.6)
 E('six_shooter', 'b', 2, 'dead_eye', 'Dead-Eye', 'Stand still 0.7s (crosshair tell): the next slug is x3 with unlimited pierce. Moving cancels.', 'Eye with a crosshair pupil', still_time=0.7, mult=3.0, pierce=99)
-E('six_shooter', 'b', 2, 'dead_mans_hand', "Dead Man's Hand", 'The 6th bullet of each cylinder is an explosive Ace (70px burst).', 'Ace of spades with a bullet', burst_radius=70.0, burst_mult=2.5)
+E('six_shooter', 'b', 2, 'dead_mans_hand', "Dead Man's Hand", 'The 6th bullet of each cylinder is an explosive Ace (55px burst).', 'Ace of spades with a bullet', burst_radius=55.0, burst_mult=1.0)
 # Flailing Whip  A = Barbed Chain, B = Cracking Lash
 E('flailing_whip', 'a', 1, 'twirling_lasso', 'Twirling Lasso', 'The chain becomes an orbiting ring that spins faster the faster you move.', 'Spinning lasso loop', base_spin=2.0, spin_per_speed=0.02, hit_mult=0.5)
 E('flailing_whip', 'a', 1, 'dragging_chain', 'Dragging Chain', 'Leaves a barbed trail behind you for 2s (ground-only trap).', 'Barbed chain trailing behind', life=2.0, spacing=24.0, dps_mult=0.4)
@@ -72,8 +72,8 @@ E('flash_bombs', 'b', 2, 'five_point_palm', 'Five-Point Palm', 'Marks the 3 toug
 # Hand-Cannon  A = Shrapnel, B = Heavy Shot
 E('hand_cannon', 'a', 1, 'chain_shot', 'Chain Shot', 'Fires a linked pair; the chain between the balls sweeps enemies.', 'Two cannonballs joined by a chain', spread=0.12, chain_width=6.0, chain_mult=0.5)
 E('hand_cannon', 'a', 1, 'broadside', 'Broadside', 'While moving, also fires smaller balls port and starboard. Standing still fires forward only.', 'Ship hull side with cannon blasts', side_balls=2, side_mult=0.7, min_speed=30.0)
-E('hand_cannon', 'a', 2, 'phantom_broadside', 'Phantom Broadside', 'Every 18s a ghost galleon sails along your heading (fog and horn tell) and rakes a wide lane.', 'Ghostly galleon in fog', every=18.0, tell=1.0, lane_width=140.0, length=700.0, mult=1.5)
-E('hand_cannon', 'a', 2, 'bombard', 'Bombard', 'Becomes a mortar: shells land on the densest cluster after 0.7s (ground tell). No piercing line.', 'Arcing shell above a target ring', delay=0.7, radius_mult=1.4, target='densest', blast=64.0)
+E('hand_cannon', 'a', 2, 'phantom_broadside', 'Phantom Broadside', 'Every 18s a ghost galleon sails along your heading (fog and horn tell) and rakes a wide lane.', 'Ghostly galleon in fog', every=18.0, tell=1.0, lane_width=140.0, length=700.0, mult=1.0)
+E('hand_cannon', 'a', 2, 'bombard', 'Bombard', 'Becomes a mortar: shells land on the densest cluster after 0.7s (ground tell). No piercing line.', 'Arcing shell above a target ring', delay=0.7, radius_mult=1.4, target='densest', blast=64.0, mult=1.6)
 E('hand_cannon', 'b', 1, 'rebound', 'Rebound', 'The ball swings back at max range, hitting both ways. Catch it to cut your reload.', 'Cannonball with a return arrow', catch_radius=18.0, reload_refund=1.0)
 E('hand_cannon', 'b', 1, 'kickback', 'Kickback', 'Recoil becomes a 0.15s invulnerable backstep; the muzzle blasts a close cone.', 'Muzzle blast with a recoil arrow', backstep=60.0, time=0.15, cone_deg=50.0, cone_range=90.0, cone_mult=0.6)
 E('hand_cannon', 'b', 2, 'burning_pitch', 'Burning Pitch', 'The ball leaves a fire trail (patches last 3s, capped count).', 'Cannonball with a flaming trail', spacing=40.0, life=3.0, max_patches=10, dps_mult=0.3, radius=26.0)
@@ -81,9 +81,9 @@ E('hand_cannon', 'b', 2, 'primed_powder', 'Primed Powder', 'Hits prime enemies w
 # Pirate Crew  A = Press Gang, B = Sea Legs
 E('pirate_crew', 'a', 1, 'gun_crew', 'Gun Crew', 'Each ally fires its own small cannon every 1.5s at its own target (replaces the projectile multiplier).', 'Pirate silhouette with a small cannon', interval=1.5, mult=0.5, replaces_multiplier=True, damage=18.0)
 E('pirate_crew', 'a', 1, 'boarding_party', 'Boarding Party', 'Every 4s an ally leaps onto the densest cluster for an area slam, then returns.', 'Pirate leaping with a cutlass', every=4.0, leap_range=240.0, radius=60.0, mult=1.0)
-E('pirate_crew', 'a', 2, 'jolly_roger', 'Jolly Roger', 'The crew plants a banner for 8s: inside it, reload is x2 and you regenerate.', 'Skull-and-crossbones flag', life=8.0, radius=100.0, reload_speed=2.0, regen=2.0)
+E('pirate_crew', 'a', 2, 'jolly_roger', 'Jolly Roger', 'The crew plants a banner for 8s: inside it, reload is x1.6 and you regenerate.', 'Skull-and-crossbones flag', life=8.0, radius=100.0, reload_speed=1.6, regen=2.0)
 E('pirate_crew', 'a', 2, 'x_marks_the_spot', 'X Marks the Spot', 'Every 60s a dig spot appears ~300px away; reach it within 12s for a treasure draft.', 'Treasure map with a red X', every=60.0, distance=300.0, window=12.0)
-E('pirate_crew', 'b', 1, 'grog_rations', 'Grog Rations', 'The crew tosses a rum keg every 6s (one at a time): grab it for a small heal and a 5s damage buff.', 'Rum barrel', every=6.0, heal_pct=0.05, buff_time=5.0, buff_mult=1.25)
+E('pirate_crew', 'b', 1, 'grog_rations', 'Grog Rations', 'The crew tosses a rum keg every 6s (one at a time): grab it for a small heal and a 5s damage buff.', 'Rum barrel', every=6.0, heal_pct=0.05, buff_time=5.0, buff_mult=1.4)
 E('pirate_crew', 'b', 1, 'human_shield', 'Human Shield', 'Crew bodies intercept hostile projectiles; each intercepted shot triggers a free return blast.', 'Pirate behind a round shield', radius=26.0, counter_mult=0.8, damage=14.0)
 E('pirate_crew', 'b', 2, 'man_overboard', 'Man Overboard', 'A hit that would hurt you is absorbed by an ally, who respawns after 8s.', 'Life ring with a splash', respawn=8.0)
 E('pirate_crew', 'b', 2, 'release_the_kraken', 'Release the Kraken', 'When the crew departs, tentacles slam three nearby clusters (0.8s ground tell).', 'Kraken tentacle rising from water', slams=3, tell=0.8, radius=55.0, mult=1.2)
@@ -94,7 +94,7 @@ E('greatsword', 'a', 1, 'crusaders_march', "Crusader's March", 'Moving steadily 
 E('greatsword', 'a', 1, 'mirror_wave', 'Mirror Wave', 'Waves reflect hostile projectiles back at enemies.', 'Wave arc bouncing bolts back', reflect_radius=30.0)
 E('greatsword', 'a', 2, 'dawnbreaker', 'Dawnbreaker', 'Every 5th swing plants the blade: 8 beams rotate for 1.5s (0.4s ring tell).', 'Planted sword with eight radiating beams', every=5, beams=8, life=1.5, tell=0.4, turn_rate=0.9, mult=0.6)
 E('greatsword', 'a', 2, 'pilgrims_road', "Pilgrim's Road", 'Moving lays radiant ground for 3s that burns enemies and gives you +15% speed while on it.', 'Glowing footsteps on a road', life=3.0, spacing=28.0, dps_mult=0.3, speed_bonus=0.15)
-E('greatsword', 'b', 1, 'fervor', 'Fervor', 'Hits build Fervor (max 10) for up to +35% swing speed and damage; it decays after 3s without a hit.', 'Flame wrapped around a sword', max_stacks=10, bonus_cap=0.35, decay=3.0)
+E('greatsword', 'b', 1, 'fervor', 'Fervor', 'Hits build Fervor (max 10) for up to +28% swing speed and damage; it decays after 3s without a hit.', 'Flame wrapped around a sword', max_stacks=10, bonus_cap=0.28, decay=3.0)
 E('greatsword', 'b', 1, 'retribution', 'Retribution', 'Damage taken charges the blade; the next swing releases a knockback nova (capped).', 'Cracked shield pulsing a shockwave', charge_per_hp=0.01, charge_cap=1.0, radius=90.0, knockback=200.0, mult_cap=2.0)
 E('greatsword', 'b', 2, 'holy_leap', 'Holy Leap', 'Every 7s vault to the toughest enemy within 220px and slam, stunning 0.8s (bosses immune).', 'Armored knight mid-leap above a landing ring', cooldown=7.0, range=220.0, stun=0.8, radius=70.0)
 E('greatsword', 'b', 2, 'bulwark_stance', 'Bulwark Stance', 'Stand still 1s to raise a shield arc toward the nearest enemy: blocks shots, -60% damage from it.', 'Tower shield with a guard arc', still_time=1.0, arc_deg=120.0, reduce=0.6)
@@ -111,13 +111,13 @@ E('prayer', 'b', 2, 'twin_suns', 'Twin Suns', 'The pulse comes from two suns hov
 # ======================================================================================== WIZARD
 # Merlin's Book  A = Storm Surge, B = Ball Lightning
 E('merlins_book', 'a', 1, 'static_charge', 'Static Charge', 'Moving builds static (up to +4 chains), spent on your next cast. Standing still bleeds it.', 'Spark-wreathed footprint', max_bonus_chains=4, build_per_sec=1.0, bleed_per_sec=0.5)
-E('merlins_book', 'a', 1, 'lightning_lance', 'Lightning Lance', 'The bolt becomes a narrow beam through every enemy on the line to the target.', 'Straight lightning beam piercing three dots', width=14.0, length=520.0)
+E('merlins_book', 'a', 1, 'lightning_lance', 'Lightning Lance', 'The bolt becomes a narrow beam through every enemy on the line to the target, weaker with each one it passes.', 'Straight lightning beam piercing three dots', width=14.0, length=520.0, falloff=0.85)
 E('merlins_book', 'a', 2, 'blink_strike', 'Blink Strike', 'Every 8s blink ~200px along your heading, leaving a lightning scar and a thunder ring on arrival.', 'Two ghost wizards joined by a lightning line', cooldown=8.0, distance=200.0, scar_mult=0.6, ring_radius=60.0, invuln=0.25)
 E('merlins_book', 'a', 2, 'capacitor', 'Capacitor', 'Casts fill a meter; at full (0.4s tell) 12 bolts hit the 12 nearest enemies at once.', 'Glowing coil radiating many bolts', meter=10, bolts=12, tell=0.4, bolt_mult=0.6)
 E('merlins_book', 'b', 1, 'orbit_guard', 'Orbit Guard', 'Up to 3 orbs circle you and zap anything that comes within ~130px.', 'Three orbs on an orbit ring', orbs=3, orbit_radius=60.0, zap_range=130.0, tick=0.6)
 E('merlins_book', 'b', 1, 'rolling_thunder', 'Rolling Thunder', 'The orb rolls ahead along your heading for 3s, zapping what it passes.', 'Orb with a motion trail and a forward arrow', speed=120.0, life=3.0, tick=0.4)
 E('merlins_book', 'b', 2, 'singularity', 'Singularity', 'With 3 orbs out they fuse and drift toward you for 4s, pulling enemies in, then detonate.', 'Dark swirling core with inward arrows', orbs_needed=3, drift_time=4.0, pull_px=60.0, radius=110.0, detonate_mult=3.0)
-E('merlins_book', 'b', 2, 'faraday_cage', 'Faraday Cage', 'Standing inside the triangle of 3 orbs you ignore hostile projectiles; crossing enemies are zapped.', 'Triangle of three orbs joined by arcs', orbs_needed=3, block_projectiles=True, edge_mult=0.4)
+E('merlins_book', 'b', 2, 'faraday_cage', 'Faraday Cage', 'Standing inside the triangle of 3 orbs you ignore hostile projectiles; crossing enemies are zapped.', 'Triangle of three orbs joined by arcs', orbs_needed=3, block_projectiles=True, edge_mult=0.6)
 # Astral Projection  A = Deep Trance, B = Quick Mind
 E('astral_projection', 'a', 1, 'astral_anchor', 'Astral Anchor', 'The clone stays where summoned and casts on its own. Plant it, then run.', 'Ghostly wizard pinned to a spot', anchored=True)
 E('astral_projection', 'a', 1, 'mirror_image', 'Mirror Image', 'The clone mirrors your movement across your position.', 'Wizard and mirrored ghost either side of an axis', mirror=True)
@@ -126,7 +126,7 @@ E('astral_projection', 'a', 2, 'ethereal_walk', 'Ethereal Walk', 'You become the
 E('astral_projection', 'b', 1, 'spell_echo', 'Spell Echo', 'The clone repeats your cast 0.5s later at 70% power (replaces the projectile multiplier).', 'Bolt followed by a fainter echo bolt', delay=0.5, power=0.7, replaces_multiplier=True)
 E('astral_projection', 'b', 1, 'flow_state', 'Flow State', 'Kills during a projection extend it 0.3s each (capped at +4s).', 'Hourglass with a flowing swirl', per_kill=0.3, cap=4.0)
 E('astral_projection', 'b', 2, 'time_stop', 'Time Stop', 'Every 4th projection freezes enemies for 1.5s (bosses immune).', 'Clock face frozen inside a ring', every=4, freeze=1.5)
-E('astral_projection', 'b', 2, 'wild_magic', 'Wild Magic', 'The clone casts a random spell (Frost Nova, Meteor, Gravity Pull), each with its own tell.', 'Three-way swirl of mixed colored sparks', pool=['frost_nova', 'meteor', 'gravity_pull'], tell=0.5)
+E('astral_projection', 'b', 2, 'wild_magic', 'Wild Magic', 'The clone casts a random spell (Frost Nova, Meteor, Gravity Pull), each with its own tell.', 'Three-way swirl of mixed colored sparks', pool=['frost_nova', 'meteor', 'gravity_pull'], tell=0.5, every=2.1)
 
 # ======================================================================================== SPIDER
 # Fangs  A = Long Fangs, B = Venom Sting

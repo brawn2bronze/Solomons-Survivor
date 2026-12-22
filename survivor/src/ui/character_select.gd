@@ -2,14 +2,18 @@ class_name CharacterSelect
 extends CanvasLayer
 ## Roster screen: playable tiles + locked-teaser silhouette tiles on the left, full kit
 ## breakdown for the highlighted playable on the right (stats, weapon + both
-## branches, passive + both branches, playstyles). Locked tiles show "???" + hint
-## and cannot be confirmed. Arrows/mouse to browse, Enter/click to pick.
+## branches, passive + both branches, playstyles). Locked tiles show "???", the unlock
+## requirement and live progress (CharacterDef.unlock_*, counted by Meta) and cannot be
+## confirmed. The last tile is the mystery survivor: art only, no kit, never selectable.
+## Arrows/mouse to browse, Enter/click to pick.
 
 signal confirmed(id: String)
 signal continued(id: String)
 signal back
 
 const COLS := 5
+const SILHOUETTE := "res://art/characters/silhouettes/%s.png"   # 64x64, tools/build_silhouettes.py
+const MYSTERY_ID := "mystery"
 
 var roster: Array = []
 var tiles: Array = []
@@ -43,6 +47,7 @@ var _continue_sub: Label
 func _ready() -> void:
     layer = 5
     roster = DB.visible_roster()
+    roster.append(_mystery_slot())
     for k in ["max_hp", "move_speed", "damage", "defense", "regen"]:
         var m := 0.001
         for c in DB.playable_roster():
@@ -98,9 +103,25 @@ func _ready() -> void:
     _select(0, false)
 
 
+## The "more coming" slot. Built here, not in data/characters, so nothing else ever treats it as a real hero.
+func _mystery_slot() -> CharacterDef:
+    var c := CharacterDef.new()
+    c.id = MYSTERY_ID
+    c.roster_status = CharacterDef.RosterStatus.LOCKED_TEASER
+    c.unlock_hint = "Someone else is coming through the seal. More survivors arrive in future updates."
+    c.color = Color(0.63, 0.43, 0.94)
+    return c
+
+
+func _progress_text(c: CharacterDef) -> String:
+    if c.unlock_stat == "":
+        return "MORE COMING" if c.id == MYSTERY_ID else "LOCKED"
+    return "%d / %d" % [mini(Meta.unlock_progress(c.unlock_stat), c.unlock_need), c.unlock_need]
+
+
 func _make_tile(c: CharacterDef, i: int) -> Button:
     var b := Button.new()
-    var locked: bool = int(c.get("roster_status")) == CharacterDef.RosterStatus.LOCKED_TEASER
+    var locked: bool = not DB.is_playable(c)
     b.custom_minimum_size = Vector2(124, 168)
     b.focus_mode = Control.FOCUS_NONE
     b.add_theme_stylebox_override("normal", UI.box(UI.PANEL, Color(0.26, 0.22, 0.34), 2, 0))
@@ -117,14 +138,22 @@ func _make_tile(c: CharacterDef, i: int) -> Button:
     tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
     tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
     var at := AtlasTexture.new()
-    at.atlas = DB.texture(c.sprite)
+    at.atlas = DB.texture(SILHOUETTE % c.id if locked else c.sprite)
     at.region = Rect2(0, 0, 64, 64)
     tr.texture = at
     tr.set_meta("atlas", at)
-    if locked:
-        tr.modulate = Color(0, 0, 0, 1)
     v.add_child(tr)
-    var nl := UI.label("???", 15, UI.DIM, HORIZONTAL_ALIGNMENT_CENTER) if locked else UI.label(c.display_name, 15, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+    if locked and c.unlock_stat != "":
+        var pb := UI.bar(UI.GOLD)
+        pb.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+        pb.offset_left = 10.0
+        pb.offset_right = -10.0
+        pb.offset_top = -12.0
+        pb.offset_bottom = -6.0
+        pb.value = clampf(float(Meta.unlock_progress(c.unlock_stat)) / float(maxi(1, c.unlock_need)), 0.0, 1.0)
+        pb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+        b.add_child(pb)
+    var nl := UI.label(_progress_text(c), 15, UI.DIM, HORIZONTAL_ALIGNMENT_CENTER) if locked else UI.label(c.display_name, 15, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
     nl.custom_minimum_size = Vector2(124, 30)
     nl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
     v.add_child(nl)
@@ -257,7 +286,7 @@ func _build_details(parent: Control) -> void:
 func _fit_details_height() -> void:
     if _details_scroll == null:
         return
-    var h: float = maxf(300.0, get_viewport().get_visible_rect().size.y - 160.0)
+    var h: float = maxf(300.0, get_viewport().get_visible_rect().size.y - 190.0)   # leave room for the footer's Back button
     _details_scroll.custom_minimum_size = Vector2(0, h)
 
 
@@ -272,13 +301,13 @@ func _select(i: int, sound: bool) -> void:
     if sound:
         Audio.sfx("button_click", -10.0, 1.3)
     var c: CharacterDef = roster[i]
-    if int(c.get("roster_status")) == CharacterDef.RosterStatus.LOCKED_TEASER:
-        big_atlas.atlas = DB.texture(c.sprite)
-        big_sprite.modulate = Color(0, 0, 0, 1)
+    if not DB.is_playable(c):
+        big_atlas.atlas = DB.texture(SILHOUETTE % c.id)
+        big_atlas.region = Rect2(0, 0, 64, 64)
         name_l.text = "???"
         name_l.add_theme_color_override("font_color", UI.DIM)
-        title_l.text = "Locked"
-        blurb_l.text = String(c.get("unlock_hint")) if String(c.get("unlock_hint")) != "" else "Locked - unlocks in the full release."
+        title_l.text = _progress_text(c) if c.id == MYSTERY_ID else "Locked  -  " + _progress_text(c)
+        blurb_l.text = c.unlock_hint if c.unlock_hint != "" else "More to come."
         for k in stat_bars.keys():
             (stat_bars[k] as ProgressBar).value = 0.04
             (stat_vals[k] as Label).text = "???"
@@ -301,7 +330,6 @@ func _select(i: int, sound: bool) -> void:
                 lb.add_theme_stylebox_override("normal", UI.box(UI.PANEL, lcol.darkened(0.55), 2, 0))
         return
     big_atlas.atlas = DB.texture(c.sprite)
-    big_sprite.modulate = Color(1, 1, 1, 1)
     showcase_tex.modulate = Color(1, 1, 1, 1)
     name_l.text = c.display_name
     name_l.add_theme_color_override("font_color", c.color.lightened(0.25))
@@ -438,7 +466,7 @@ func _press_continue() -> void:
     if not _continue_box.visible:
         return
     var c: CharacterDef = roster[sel]
-    if int(c.get("roster_status")) != CharacterDef.RosterStatus.PLAYABLE:
+    if not DB.is_playable(c):
         return
     var snap: Dictionary = Meta.get_descent(String(c.id))
     if snap.is_empty():
@@ -453,7 +481,7 @@ func _press_continue() -> void:
 
 func _confirm(i: int) -> void:
     var c: CharacterDef = roster[i]
-    if int(c.get("roster_status")) != CharacterDef.RosterStatus.PLAYABLE:
+    if not DB.is_playable(c):
         Audio.sfx("menu_close", -10.0, 0.8)
         return
     Audio.sfx("character_select")
@@ -478,10 +506,13 @@ func _on_back() -> void:
 func _process(delta: float) -> void:
     _t += delta
     for j in tiles.size():
+        if tiles[j].get_meta("locked"):
+            continue                # silhouettes are a single cell
         var at: AtlasTexture = tiles[j].get_meta("atlas")
         var fr := int(_t * 2.5) % 2 if j != sel else 2 + int(_t * 9.0) % 4
         at.region = Rect2(fr * 64, 0, 64, 64)
-    big_atlas.region = Rect2((2 + int(_t * 9.0) % 4) * 64, 0, 64, 64)
+    if not tiles[sel].get_meta("locked"):
+        big_atlas.region = Rect2((2 + int(_t * 9.0) % 4) * 64, 0, 64, 64)
     if _showcase.size() > 1:
         _showcase_t += delta
         if _showcase_t >= 1.4:

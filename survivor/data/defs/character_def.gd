@@ -33,9 +33,13 @@ extends Resource
 ## PLAYABLE). HIDDEN = excluded from menu parade + character select entirely.
 enum RosterStatus { PLAYABLE, LOCKED_TEASER, HIDDEN }
 @export var roster_status: int = RosterStatus.PLAYABLE
-## Shown on locked-teaser tiles/details instead of the real kit. Later this pairs
-## with an unlock condition id (e.g. "survive 25:00 as Cowboy").
+## Shown on locked-teaser tiles/details instead of the real kit.
 @export var unlock_hint: String = ""
+## What a LOCKED_TEASER counts, and how many it takes. Progress lives in Meta ([unlocks] and [bestiary] in the save).
+## "kill:<enemy id>" reads the bestiary; "frogs", "chests" and "deaths" add up; "best_level" keeps the record.
+## Empty = cannot be unlocked yet.
+@export var unlock_stat: String = ""
+@export var unlock_need: int = 0
 @export var color: Color = Color.WHITE
 @export var playstyles: Array = []
 ## Ability-use showcase strips, 5 per character: "base" (pre-branch, used on character

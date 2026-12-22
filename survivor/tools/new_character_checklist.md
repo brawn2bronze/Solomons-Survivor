@@ -9,7 +9,9 @@ file) and the DB autoload picks it up with zero code changes.
 - [ ] `id` (lowercase, no spaces, e.g. `plague_doctor`):
 - [ ] `display_name`:
 - [ ] `title` (e.g. `Herald of Flies`):
-- [ ] `roster_order` (next free number, current max is 12):
+- [ ] `roster_order` (next free number, current max is 14):
+- [ ] Locked at first? `roster_status = 1`, `unlock_hint`, `unlock_stat` (`kill:<enemy id>`, `frogs`, `chests`,
+  `deaths`, `best_level`) and `unlock_need`; then run `python tools/build_silhouettes.py` for the locked tile:
 - [ ] `blurb` (1-2 sentences, shown on character select):
 - [ ] `color` (card accent + tile outline, `Color(r, g, b, 1)`):
 - [ ] `playstyles[3]` (three viable builds, one line each):

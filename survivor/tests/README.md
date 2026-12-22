@@ -13,6 +13,7 @@ Set `G` to your Godot executable, for example `G=/path/Godot_v4.7.2-stable_linux
 | --- | --- | --- |
 | `script_sweep.tscn` | Every `.gd` file loads and compiles | `$G --headless --path . res://tests/script_sweep.tscn` |
 | `smoke.tscn` | Each character starts a world and runs with both branch choices | `$G --headless --path . res://tests/smoke.tscn` |
+| `unlock_check.tscn` | Survivor unlocks: every requirement, the save, the mystery slot (your save file is restored after) | `$G --headless --path . --fixed-fps 60 res://tests/unlock_check.tscn` |
 | `tools/check_calls.py` | Calls to methods that do not exist on `EnemyManager`, `FxManager`, `World`, autoloads and the other project classes | `python tools/check_calls.py` |
 
 `check_calls.py` is static and needs no engine. GDScript only fails on a missing method when the line runs, so the
@@ -38,7 +39,7 @@ other checks pass while it is wrong; this one reports the file and line.
 
 | Scene | What it does | Command |
 | --- | --- | --- |
-| `shots.tscn` | Renders one screen to a PNG: `menu`, `select`, `hud`, `evo`, `levelup`, `boss`, `actclear`, `finale`, `gameover` | `$G --path . --resolution 1280x720 res://tests/shots.tscn -- --shot=boss --out=shots` |
+| `shots.tscn` | Renders one screen to a PNG: `menu`, `select`, `locked`, `unlock`, `hud`, `evo`, `levelup`, `boss`, `actclear`, `finale`, `gameover` | `$G --path . --resolution 1280x720 res://tests/shots.tscn -- --shot=boss --out=shots` |
 | `fx_gallery.tscn` | The FX lab: pick a character and effect, preview kill, projectile, muzzle and arc skins, publish values into the `.tres` | Open in the editor and run the scene (F6) |
 | `bard_druid_check.tscn` | Bard and Druid kits steered with real move input: `--mode=base`, `--mode=evos` (all 32 options, headless), `--mode=shots` (a picture of each) | `$G --headless --path . --fixed-fps 60 res://tests/bard_druid_check.tscn -- --mode=evos` |
 | `anim_viewer.tscn` | Walk the Bard and Druid around with their 8-direction sheets: WASD, SPACE attacks, TAB swaps | Open in the editor and run the scene (F6); `-- --selftest` headless checks rows, columns and hit timing |

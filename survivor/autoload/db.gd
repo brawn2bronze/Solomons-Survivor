@@ -48,11 +48,18 @@ func roster() -> Array:
     return arr
 
 
+## Open from the start, or a locked teaser this save has unlocked.
+func is_playable(c: CharacterDef) -> bool:
+    if c.roster_status == CharacterDef.RosterStatus.PLAYABLE:
+        return true
+    return c.roster_status == CharacterDef.RosterStatus.LOCKED_TEASER and Meta.is_survivor_unlocked(c.id)
+
+
 ## Selectable right now (menu parade + confirmable in select).
 func playable_roster() -> Array:
     var arr: Array = []
     for c in roster():
-        if int(c.get("roster_status")) == CharacterDef.RosterStatus.PLAYABLE:
+        if is_playable(c):
             arr.append(c)
     return arr
 

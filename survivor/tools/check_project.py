@@ -143,6 +143,11 @@ for cid, c in chars.items():
     if p not in passives: err(f"{cid}: passive '{p}' missing")
     sp = c["sprite"].strip('"')
     if not os.path.exists(rp(sp)): err(f"{cid}: sprite missing {sp}")
+    if c.get("roster_status") == "1":
+        us = c.get("unlock_stat", '""').strip('"')
+        if us not in ("frogs", "chests", "deaths", "best_level") and us.removeprefix("kill:") not in enemies: err(f"{cid}: unlock_stat '{us}' is never counted")
+        if int(c.get("unlock_need", "0")) < 1: err(f"{cid}: unlock_need missing")
+        if not os.path.exists(rp(f"res://art/characters/silhouettes/{cid}.png")): err(f"{cid}: no silhouette (run tools/build_silhouettes.py)")
 atext = {}
 for p in glob.glob(ROOT + "/data/weapons/*.tres") + glob.glob(ROOT + "/data/passives/*.tres"):
     with open(p, encoding="utf-8") as f:

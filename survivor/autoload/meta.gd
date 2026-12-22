@@ -10,6 +10,7 @@ signal loadout_changed
 signal seal_changed
 signal bestiary_updated(enemy_id: String)
 signal hero_seal_changed(hero_id: String)
+signal survivor_unlocked(hero_id: String)
 
 const SAVE_PATH := "user://save.cfg"
 const SAVE_VERSION := 1
@@ -25,6 +26,7 @@ const SEC_BESTIARY := "bestiary"
 const SEC_SEAL := "seal"
 const SEC_HERO_SEALS := "hero_seals"
 const SEC_DESCENT := "descent"
+const SEC_UNLOCKS := "unlocks"
 
 var coins := 0
 var market_unlocked := false
@@ -35,6 +37,9 @@ var _bestiary: Dictionary = {}          ## enemy id -> lifetime kills (int)
 var _seal_upgrades: Dictionary = {}     ## seal node id -> level (int)
 var _hero_seals: Dictionary = {}        ## hero id -> { seal node id -> level (int) }
 var _descent: Dictionary = {}           ## hero id -> Descent snapshot dict (one loadout checkpoint per hero)
+var _tally: Dictionary = {}             ## unlock counter ("frogs", "chests", "deaths", "best_level") -> int
+var _survivors: Dictionary = {}         ## hero id -> true once unlocked (kept even if the requirement changes later)
+var _locks: Dictionary = {}             ## unlock_stat -> Array[CharacterDef] still locked (derived, never saved)
 var _loaded_version := SAVE_VERSION
 var _dirty := false
 var _dirty_t := 0.0
@@ -43,6 +48,7 @@ var _dirty_t := 0.0
 func _ready() -> void:
     process_mode = Node.PROCESS_MODE_ALWAYS
     load_save()
+    _rebuild_locks()
 
 
 func _process(delta: float) -> void:
@@ -121,6 +127,16 @@ func load_save() -> void:
             var snap: Variant = (raw_descent as Dictionary)[hero_id]
             if snap is Dictionary and int((snap as Dictionary).get("v", 0)) > 0:
                 _descent[String(hero_id)] = (snap as Dictionary).duplicate(true)
+    var raw_tally: Variant = cfg.get_value(SEC_UNLOCKS, "tally", {})
+    if raw_tally is Dictionary:
+        for key in (raw_tally as Dictionary).keys():
+            var count: int = maxi(0, _as_int((raw_tally as Dictionary)[key], 0))
+            if count > 0:
+                _tally[String(key)] = count
+    var raw_surv: Variant = cfg.get_value(SEC_UNLOCKS, "survivors", [])
+    if raw_surv is Array:
+        for hero_id in raw_surv as Array:
+            _survivors[String(hero_id)] = true
 
 
 func save() -> bool:
@@ -143,6 +159,8 @@ func save() -> bool:
     cfg.set_value(SEC_SEAL, "levels", _seal_upgrades)
     cfg.set_value(SEC_HERO_SEALS, "data", _hero_seals)
     cfg.set_value(SEC_DESCENT, "data", _descent)
+    cfg.set_value(SEC_UNLOCKS, "tally", _tally)
+    cfg.set_value(SEC_UNLOCKS, "survivors", _survivors.keys())
     # Write to a temp file first so a crash mid-write can never leave a half-written save.
     var tmp: String = SAVE_PATH + ".tmp"
     var err: int = cfg.save(tmp)
@@ -179,6 +197,8 @@ func _reset_state() -> void:
     _seal_upgrades.clear()
     _hero_seals.clear()
     _descent.clear()
+    _tally.clear()
+    _survivors.clear()
     _loaded_version = SAVE_VERSION
     _dirty = false
 
@@ -337,6 +357,8 @@ func note_kill(enemy_id: String) -> void:
     _bestiary[enemy_id] = int(_bestiary.get(enemy_id, 0)) + 1
     _mark_dirty()
     bestiary_updated.emit(enemy_id)
+    if not Game.dev_active:
+        _check_survivors("kill:" + enemy_id)
 
 
 func get_kills(enemy_id: String) -> int:
@@ -512,6 +534,72 @@ func set_descent(hero_id: String, snap: Dictionary) -> void:
     save()
 
 
+# ------------------------------------------------------------------ survivor unlocks (CharacterDef.unlock_stat / unlock_need)
+## Add to a lifetime counter ("frogs", "chests", "deaths"). Sandbox runs never count.
+func tally(stat: String, n: int = 1) -> void:
+    if Game.dev_active or n <= 0:
+        return
+    _tally[stat] = int(_tally.get(stat, 0)) + n
+    _mark_dirty()
+    _check_survivors(stat)
+
+
+## Keep the best value ever reached ("best_level"). Sandbox runs never count.
+func tally_best(stat: String, value: int) -> void:
+    if Game.dev_active or value <= int(_tally.get(stat, 0)):
+        return
+    _tally[stat] = value
+    _mark_dirty()
+    _check_survivors(stat)
+
+
+func unlock_progress(stat: String) -> int:
+    if stat.begins_with("kill:"):
+        return get_kills(stat.trim_prefix("kill:"))
+    return int(_tally.get(stat, 0))
+
+
+func is_survivor_unlocked(hero_id: String) -> bool:
+    return _survivors.has(hero_id)
+
+
+## Who is still locked, grouped by the counter that opens them. Also catches up heroes a loaded save already earned
+## (old saves have bestiary kills; a later patch may lower a requirement).
+func _rebuild_locks() -> void:
+    _locks.clear()
+    for c in DB.roster():
+        if c.roster_status != CharacterDef.RosterStatus.LOCKED_TEASER or c.unlock_stat == "" or _survivors.has(c.id):
+            continue
+        if unlock_progress(c.unlock_stat) >= c.unlock_need:
+            _survivors[c.id] = true
+            _mark_dirty()
+            continue
+        if not _locks.has(c.unlock_stat):
+            _locks[c.unlock_stat] = []
+        (_locks[c.unlock_stat] as Array).append(c)
+
+
+## Runs on every kill, so it only looks at heroes waiting on this one counter.
+func _check_survivors(stat: String) -> void:
+    if not _locks.has(stat):
+        return
+    var have := unlock_progress(stat)
+    var opened: Array = []
+    for c in _locks[stat]:
+        if have >= int(c.unlock_need):
+            opened.append(c)
+    for c in opened:
+        (_locks[stat] as Array).erase(c)
+        _survivors[c.id] = true
+    if (_locks[stat] as Array).is_empty():
+        _locks.erase(stat)
+    if opened.is_empty():
+        return
+    save()
+    for c in opened:
+        survivor_unlocked.emit(String(c.id))
+
+
 # ------------------------------------------------------------------ dev sandbox (DevOverlay)
 func dev_add_coins(n: int) -> void:
     add_coins(n)
@@ -526,6 +614,7 @@ func dev_set_unlocked(on: bool) -> void:
 
 func dev_wipe() -> void:
     _reset_state()
+    _rebuild_locks()
     save()
     coins_changed.emit(coins)
     market_unlocked_changed.emit()

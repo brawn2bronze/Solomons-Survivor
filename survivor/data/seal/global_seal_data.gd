@@ -26,7 +26,7 @@ const TREE: Dictionary = {
     },
     "unbroken_covenant": {
         "name": "Unbroken Covenant",
-        "desc": "Damage taken reduced by 2% per consecutive second without being hit.",
+        "desc": "Damage taken reduced by 2% per consecutive second without being hit (up to 20%).",
         "max_level": 1,
         "cost_base": 800,
         "cost_mult": 1.0,
@@ -109,7 +109,7 @@ const TREE: Dictionary = {
     },
     "soul_siphon": {
         "name": "Soul Siphon",
-        "desc": "+10% Fragment drop. +1% move speed per 100 Fragments collected in-run.",
+        "desc": "+10% Fragment drop. +1% move speed per level for every 100 Fragments collected in-run (max +30%).",
         "max_level": 2,
         "cost_base": 350,
         "cost_mult": 1.8,

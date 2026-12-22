@@ -76,6 +76,9 @@ func _show(world, victory: bool, forced: bool, banked: int) -> void:
         v.add_child(hint)
     if world.market_unlocked_now:
         v.add_child(UI.label("THE ARCHIVE IS UNSEALED - find it on the main menu", 20, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
+    if not world.survivors_unlocked.is_empty():
+        var many: String = "NEW SURVIVORS: " if world.survivors_unlocked.size() > 1 else "NEW SURVIVOR: "
+        v.add_child(UI.label(many + ", ".join(world.survivors_unlocked), 20, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
     var btns := HBoxContainer.new()
     btns.add_theme_constant_override("separation", 14)
     btns.alignment = BoxContainer.ALIGNMENT_CENTER

@@ -1921,7 +1921,8 @@ class Screech extends Ability:
             if has_evo("gale_wings"):
                 gale_waves.append({"pos": origin, "dir": d, "speed": speed, "t": dist / speed, "r": wave_r + 6.0})
 
-    func _wave_hit(base_dmg: float, shatter: bool, e) -> void:
+    ## Called as cb.call(enemy) on a bound Callable: bound arguments come AFTER the call's own.
+    func _wave_hit(e, base_dmg: float, shatter: bool) -> void:
         if e == null or not e.alive:
             return
         var max_marks := maxi(1, int(evo_param("echolocation", "max_marks", 3)))

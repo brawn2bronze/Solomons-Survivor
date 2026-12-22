@@ -247,7 +247,7 @@ func _make_card(ch: Dictionary, idx: int) -> Button:
     inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
     margin.add_child(inner)
     inner.add_child(UI.wrap_label(String(ch["title"]), 24, UI.GOLD, 236))
-    inner.add_child(UI.label(String(ch["sub"]), 16, accent.lightened(0.2)))
+    inner.add_child(UI.wrap_label(String(ch["sub"]), 16, accent.lightened(0.2), 236))
     inner.add_child(UI.wrap_label(String(ch["desc"]), 16, UI.TEXT, 236))
     var hint := UI.label("[%d]" % (idx + 1), 18, UI.DIM, HORIZONTAL_ALIGNMENT_CENTER)
     v.add_child(hint)

@@ -14,6 +14,7 @@ const WITHDRAW_SUB := "Your loadout is saved - Continue this hero from Character
 const WITHDRAW_SUB_SEALED := "Your loadout is saved, but the gate ahead is sealed - there is no act to continue into. Unsealed (rented) weapons do not follow you out."
 const SEALED_TITLE := "THE FOURTH GATE HOLDS."
 const SEALED_SUB := "The Morning Star has not yet found you worthy."
+const DEMO_COMPLETE := "DEMO COMPLETE  -  thank you for playing!"
 
 var _dim: ColorRect
 var _body: Control
@@ -45,7 +46,8 @@ func hide_screen() -> void:
 
 ## cleared: the ActDef just finished. next: the following ActDef (may be null).
 ## at_risk: escrowed Fragments. forced: the next act is sealed (Withdraw only).
-func show_clear(cleared, next, at_risk: int, forced: bool, boss_name: String) -> void:
+## summary: optional one-line run recap (time, level, kills), shown on the final (sealed) clear.
+func show_clear(cleared, next, at_risk: int, forced: bool, boss_name: String, summary: String = "") -> void:
     if _body != null:
         _body.queue_free()
     _descend_b = null
@@ -68,6 +70,9 @@ func show_clear(cleared, next, at_risk: int, forced: bool, boss_name: String) ->
     if forced:
         v.add_child(UI.label(SEALED_TITLE, 40, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
         v.add_child(UI.label(SEALED_SUB, 22, UI.DIM, HORIZONTAL_ALIGNMENT_CENTER))
+        v.add_child(UI.label(DEMO_COMPLETE, 26, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER))
+        if summary != "":
+            v.add_child(UI.label(summary, 22, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER))
     var chosen := HBoxContainer.new()
     chosen.add_theme_constant_override("separation", 46)
     chosen.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -77,7 +82,6 @@ func show_clear(cleared, next, at_risk: int, forced: bool, boss_name: String) ->
         dcol.add_theme_constant_override("separation", 8)
         chosen.add_child(dcol)
         _descend_b = UI.button("DESCEND", 30, Vector2(380, 66))
-        _descend_b.mouse_entered.connect(_descend_b.grab_focus)
         _descend_b.pressed.connect(_press_descend)
         dcol.add_child(_descend_b)
         var dsub := UI.wrap_label("Descend to %s: %s" % [next.display_name, next.title], 18, UI.TEXT, 380)
@@ -92,7 +96,6 @@ func show_clear(cleared, next, at_risk: int, forced: bool, boss_name: String) ->
     wcol.add_theme_constant_override("separation", 8)
     chosen.add_child(wcol)
     _withdraw_b = UI.button("WITHDRAW", 30, Vector2(380, 66))
-    _withdraw_b.mouse_entered.connect(_withdraw_b.grab_focus)
     _withdraw_b.pressed.connect(_press_withdraw)
     wcol.add_child(_withdraw_b)
     var wsub := UI.wrap_label("Withdraw - bank %d Seal Fragments" % at_risk, 18, UI.GOLD, 380)

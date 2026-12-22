@@ -135,6 +135,7 @@ func setup(world_ref) -> void:
     debug_label = UI.label("", 14, UI.DIM, HORIZONTAL_ALIGNMENT_RIGHT)
     debug_label.position = Vector2(900, 690)
     debug_label.size = Vector2(368, 22)
+    debug_label.visible = Game.DEV_MODE_ENABLED   # the FPS/enemy counter never shows in a demo build (flag false)
     root.add_child(debug_label)
 
     for i in 3:
@@ -282,7 +283,8 @@ func _process(delta: float) -> void:
         elite_bar.value = clampf(e.hp / e.max_hp, 0.0, 1.0)
     if Input.is_key_pressed(KEY_F3) and not _debug:
         _debug = true
-        debug_label.visible = not debug_label.visible
+        if Game.DEV_MODE_ENABLED:
+            debug_label.visible = not debug_label.visible
     elif not Input.is_key_pressed(KEY_F3):
         _debug = false
     if debug_label.visible:
