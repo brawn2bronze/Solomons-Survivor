@@ -128,6 +128,9 @@ func _make_music_player() -> AudioStreamPlayer:
     var p := AudioStreamPlayer.new()
     p.bus = "Music"
     p.volume_db = -80.0
+    # The browser default ("sample") decodes the whole song up front: over 100 MB of memory and a freeze per act track.
+    # Streaming is already the default everywhere else.
+    p.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
     add_child(p)
     return p
 

@@ -244,8 +244,9 @@ func _build_menu() -> void:
         db.pressed.connect(func() -> void: dev.emit())
     var ob := _add_btn("Options", 26, Vector2(300, 46))
     ob.pressed.connect(_toggle_opts)
-    var qb := _add_btn("Quit", 26, Vector2(300, 46))
-    qb.pressed.connect(func() -> void: quit.emit())
+    if not OS.has_feature("web"):        # a browser tab has nothing to quit to: the canvas would just freeze
+        var qb := _add_btn("Quit", 26, Vector2(300, 46))
+        qb.pressed.connect(func() -> void: quit.emit())
 
 
 func _build_plate() -> void:

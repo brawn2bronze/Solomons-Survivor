@@ -5,9 +5,10 @@ signal shake_requested(amount: float)
 signal touch_mode_changed
 
 # --- DEVELOPER MODE HARD TOGGLE -------------------------------------------
-# Set to false to hide DEV MODE completely for shipping builds.
+# On in the editor (F5). Off by itself in every exported build whose preset has the custom feature "public"
+# (Project > Export > Features): all three presets do. Clear that field on a preset to test DEV MODE on a device.
 # Location path (as requested): survivor/autoload/game.gd -> DEV_MODE_ENABLED
-const DEV_MODE_ENABLED := true
+var DEV_MODE_ENABLED := not OS.has_feature("public")
 
 const ZOOM := 2.0                  ## camera zoom: 1280x720 window shows 640x360 world pixels (crisp 2x pixel art)
 const VIEW := Vector2(640.0, 360.0)
