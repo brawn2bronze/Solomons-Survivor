@@ -21,6 +21,10 @@ const LEGENDARY_WEAPON_IDS: Array[String] = ["pickup_shamir"]
 ## Late-run scaling whitelist: only these stats ride the clock on ranks 4-5.
 ## Defenses (max_hp, defense, regen) stay flat all run — you still dodge at 28:00.
 const LATE_DAMAGE_STATS: Array[String] = ["damage", "area", "cooldown"]
+const COVENANT_CALM_CAP := 10.0         # Unbroken Covenant: calm seconds that count (2% each, so 20% at the cap)
+const STRIKES_DAMAGE_PER_LEVEL := 0.05  # Consecrated Strikes: +5% damage per level (its crit half is the stat hook)
+const SIPHON_SPEED_PER_100 := 0.01      # Soul Siphon: +1% move speed per 100 Fragments held this run, per level
+const SIPHON_SPEED_CAP := 0.30
 
 
 ## Per-weapon legendary gate. Shamir's prerequisite is TBD (stays locked);
@@ -64,7 +68,8 @@ var can_fly := false
 var grounded_t := 0.0
 var armor := 0.0
 var crit_chance := 0.0
-var dmg_mitigation := 0.0
+var dmg_mitigation := 0.0         # Unbroken Covenant: mitigation gained per calm second (see COVENANT_CALM_CAP)
+var _calm_t := 0.0                # seconds since the player was last hit
 var proj_mults: Dictionary = {}
 var reload_mult := 1.0            # reload-time divider: 2.0 = twice as fast (Jolly Roger banner)
 var sources: Dictionary = {}
@@ -88,8 +93,18 @@ var _time := 0.0
 var history: Array[Vector2] = []
 
 
+## XP needed to leave level `lv`. Kills give a flat 1-4 XP, so the old curve ran a circling bot to level ~110 by 22:30
+## (kit maxed at 5:00, nothing left to pick after 14:00). The cost is now ramped: levels up to XP_RAMP_FROM keep the old
+## price so a weak starter (Wizard) still gets its kit online, then the multiplier climbs linearly to XP_LATE_SCALE
+## at XP_RAMP_TO. The same bot now lands near level 46, which is what the pick pool in world.gd (~70 picks, ~45 levels) expects.
+const XP_LATE_SCALE := 9.0
+const XP_RAMP_FROM := 4
+const XP_RAMP_TO := 30
+
+
 static func xp_for(lv: int) -> int:
-	return int(6.0 + lv * 4.5 + pow(float(lv), 1.6))
+	var ramp := clampf(float(lv - XP_RAMP_FROM) / float(XP_RAMP_TO - XP_RAMP_FROM), 0.0, 1.0)
+	return int((6.0 + lv * 4.5 + pow(float(lv), 1.6)) * (1.0 + (XP_LATE_SCALE - 1.0) * ramp))
 
 
 func setup(world_ref, character: CharacterDef) -> void:
@@ -144,10 +159,14 @@ func stat(stat_name: String) -> float:
 		v *= 1.0 + float(low[stat_name]) * (1.0 - clampf(hp / max_hp, 0.0, 1.0))
 	if stat_name == "damage":
 		var bestiary_dmg := Meta.get_total_seal_bonus("bestiary_dmg_bonus")
-		v *= 1.0 + Meta.get_seal_bonus("enhanced_bindings") + Meta.get_total_seal_bonus("damage") + Meta.get_bestiary_bonus("damage") + bestiary_dmg * Meta.catalogued_count()
+		var strikes := STRIKES_DAMAGE_PER_LEVEL * float(Meta.get_seal_level("consecrated_strikes"))
+		v *= 1.0 + Meta.get_total_seal_bonus("damage") + strikes + Meta.get_bestiary_bonus("damage") + bestiary_dmg * Meta.catalogued_count()
 	elif stat_name == "move_speed":
 		var bestiary_move := Meta.get_total_seal_bonus("bestiary_move_bonus")
-		v *= 1.0 + Meta.get_total_seal_bonus("move_speed") + Meta.get_bestiary_bonus("move_speed") + bestiary_move * Meta.catalogued_count()
+		var siphon := 0.0
+		if world != null and not Game.dev_active:
+			siphon = minf(SIPHON_SPEED_CAP, SIPHON_SPEED_PER_100 * float(Meta.get_seal_level("soul_siphon")) * floorf(float(world.run_coins) / 100.0))
+		v *= 1.0 + Meta.get_total_seal_bonus("move_speed") + siphon + Meta.get_bestiary_bonus("move_speed") + bestiary_move * Meta.catalogued_count()
 	elif stat_name == "max_hp":
 		v *= 1.0 + Meta.get_total_seal_bonus("max_hp")
 	elif stat_name == "crit_chance":
@@ -223,6 +242,7 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 1.0 / 30.0)
 	_time += delta
+	_calm_t += delta
 	_tick_timers(delta)
 	_target_t -= delta
 	if _target_t <= 0.0:
@@ -302,13 +322,18 @@ func _animate(delta: float, _input: Vector2) -> void:
 		# so ground (0-1 / 2-5) vs air (6-7) always reads. Faster flap when moving.
 		sprite.frame = 6 + int(_anim * (9.0 if moving else 4.5)) % 2
 	elif moving:
-		sprite.frame = 2 + int(_anim * 11.0) % 4
+		if def.run_cycle.is_empty():
+			sprite.frame = 2 + int(_anim * 11.0) % 4
+		else:
+			sprite.frame = int(def.run_cycle[int(_anim * def.run_fps) % def.run_cycle.size()])
 		_dust_t -= delta
 		if _dust_t <= 0.0 and not flying and dash_t <= 0.0:
 			_dust_t = 0.16
 			world.fx.dust(global_position + Vector2(-facing_x * 4.0, 0))
-	else:
+	elif def.idle_cycle.is_empty():
 		sprite.frame = int(_anim * 2.5) % 2
+	else:
+		sprite.frame = int(def.idle_cycle[int(_anim * def.idle_fps) % def.idle_cycle.size()])
 	sprite.flip_h = facing_x < 0.0
 	var bob := 0.0
 	if flying:
@@ -446,7 +471,9 @@ func take_damage(amount: float, hits_air: bool = false, source: String = "", sou
 		taken_mult *= passive.incoming_damage_mult(amount, source_pos, source)
 	for cw in chest_weapons:
 		taken_mult *= cw.incoming_damage_mult(amount, source_pos, source)
-	amount = maxf(1.0, amount * (1.0 - dmg_mitigation) * taken_mult)
+	var calm_mit := clampf(dmg_mitigation * minf(_calm_t, COVENANT_CALM_CAP), 0.0, 0.75)
+	_calm_t = 0.0
+	amount = maxf(1.0, amount * (1.0 - calm_mit) * taken_mult)
 	if armor > 0.0:
 		armor -= amount
 		if passive != null:

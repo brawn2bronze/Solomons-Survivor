@@ -15,6 +15,11 @@ const MAX_NUMBERS := 60
 const MAX_KILLFX := 10
 const MAX_SUMMON := 24
 const SUMMON_PATH := "res://art/fx/summon.png"
+const MAX_SPRFX := 24                                  # dedicated pool for sprite_fx() one-shots (explosion / frost)
+const EXPLOSION_PATH := "res://art/fx/explosion.png"   # 6 x 32px
+const EXPLOSION_FRAMES := 6
+const FROST_PATH := "res://art/fx/frost.png"           # 8 x 32px
+const FROST_FRAMES := 8
 
 # Shape priorities. When the shape pool is full, a new shape evicts the lowest-priority,
 # soonest-to-expire shape that is not MORE important than itself; if none qualifies the new
@@ -101,6 +106,8 @@ var _strikes: Array = []
 var _killfx: Array = []
 var _summons: Array = []
 var _summon_tex: Texture2D
+var _sprfx: Array = []
+var _sprfx_add_mat: CanvasItemMaterial
 var _font: Font
 var _crit_fx_ms := 0        # real-time gates so dense fights can't strobe or stutter
 var _crit_stop_ms := 0
@@ -163,6 +170,14 @@ func setup(world_ref) -> void:
 		ssp.visible = false
 		add_child(ssp)
 		_summons.append({"sp": ssp, "t": 99.0, "life": 0.84, "fps": 18.0, "frames": 15})
+	_sprfx_add_mat = CanvasItemMaterial.new()
+	_sprfx_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	for i in MAX_SPRFX:
+		var fsp := Sprite2D.new()
+		fsp.z_index = 21
+		fsp.visible = false
+		add_child(fsp)
+		_sprfx.append({"sp": fsp, "t": 99.0, "life": 0.4, "frames": 1})
 	for i in 46:
 		_motes.append({"pos": Vector2(randf_range(-330, 330), randf_range(-190, 190)), "s": randf_range(0.5, 1.5), "ph": randf() * TAU})
 
@@ -784,6 +799,48 @@ func summon(pos: Vector2, scale: float = 1.0) -> void:
 			return
 
 
+## One-shot sprite strip (square cells, hframes) played once over `life` at a world point, sized `size` px across.
+## Own pool (MAX_SPRFX) so blasts never compete with kill-signature or summon sprites; a full pool just skips the
+## cosmetic. `additive` = glowing light (fire); false = normal blend (ice keeps its dark outline).
+func sprite_fx(pos: Vector2, path: String, frames: int, life: float, size: float, tint: Color = Color.WHITE, additive: bool = true, alpha: float = 1.0) -> void:
+	if world == null:
+		return
+	for f in _sprfx:
+		if float(f.get("t", 99.0)) >= float(f.get("life", 0.4)):
+			var tex: Texture2D = DB.texture(path)
+			if tex == null:
+				return
+			var sp: Sprite2D = f.get("sp")
+			sp.texture = tex
+			sp.hframes = maxi(1, frames)
+			sp.vframes = 1
+			sp.frame = 0
+			sp.position = pos
+			sp.scale = Vector2.ONE * (size / (float(tex.get_width()) / float(maxi(1, frames))))
+			sp.material = _sprfx_add_mat if additive else null
+			sp.modulate = tint
+			sp.visible = true
+			f["t"] = 0.0
+			f["life"] = life
+			f["frames"] = maxi(1, frames)
+			f["alpha"] = alpha
+			return
+
+
+## Fireball burst for any blast (dynamite, keg, mortar, meteor, boss splash). `radius` is the damage radius; the
+## sprite is drawn slightly larger than it so the flash reads as covering the whole blast.
+func explosion(pos: Vector2, radius: float, tint: Color = Color.WHITE) -> void:
+	if _pool_fill > SHED_START and randf() > _shed_scale():
+		return
+	# alpha 0.85: the first two frames are solid discs, so keep the enemies under them readable
+	sprite_fx(pos, EXPLOSION_PATH, EXPLOSION_FRAMES, 0.42, clampf(radius * 2.6, 40.0, 300.0), tint, true, 0.85)
+
+
+## Ice bloom for freezes and chills (Wild Magic frost nova, Time Stop). Drawn with normal blending.
+func frost(pos: Vector2, radius: float) -> void:
+	sprite_fx(pos, FROST_PATH, FROST_FRAMES, 0.7, clampf(radius * 2.0, 48.0, 360.0), Color.WHITE, false, 0.9)
+
+
 ## Per-attack character flourish (FX lab atk_fx_* override). Empty sprite = no-op
 ## (weapons draw their own FX). Throttled in real time so multi-pellet volleys
 ## and chain jumps read as one hit; plays at the attacker, shifted along dir.
@@ -873,6 +930,17 @@ func _process(delta: float) -> void:
 			ssp.modulate.a = clampf((slife - st) / maxf(0.01, slife * 0.5), 0.0, 1.0)
 			if st >= slife:
 				ssp.visible = false
+	for f in _sprfx:
+		if float(f.get("t", 99.0)) < float(f.get("life", 0.4)):
+			f["t"] = float(f.get("t", 0.0)) + delta
+			var fsp: Sprite2D = f.get("sp")
+			var fframes: int = maxi(1, int(f.get("frames", 1)))
+			var flife: float = maxf(0.05, float(f.get("life", 0.4)))
+			var ft: float = float(f.get("t", 0.0))
+			fsp.frame = mini(fframes - 1, int(ft / flife * float(fframes)))
+			fsp.modulate.a = clampf((flife - ft) / maxf(0.01, flife * 0.2), 0.0, 1.0) * float(f.get("alpha", 1.0))
+			if ft >= flife:
+				fsp.visible = false
 	_layer_add.queue_redraw()
 	_layer_norm.queue_redraw()
 	_layer_num.queue_redraw()

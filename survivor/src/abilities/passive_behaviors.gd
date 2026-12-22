@@ -16,6 +16,7 @@ static func make(key: String) -> Ability:
         "swoop": return Swoop.new()
         "raise_dead": return RaiseDead.new()
         "turds": return Turds.new()
+        "candy_trail": return CandyTrail.new()
         "nutrient_bloom": return NutrientBloom.new()
     return null
 
@@ -1104,6 +1105,7 @@ class AstralClone extends Ability:
         for e in world().enemies.active:
             world().enemies.stun(e, freeze)
         world().fx.ring(player.global_position, 16.0, 460.0, 0.5, Color(0.7, 0.85, 1.0), 4.0)
+        world().fx.frost(player.global_position, 230.0)
         world().announce("TIME STOP", false)
         Audio.sfx("lightning_bolt", -6.0, 0.5)
 
@@ -1127,7 +1129,7 @@ class AstralClone extends Ability:
         _wild_t -= delta
         if _wild_t > 0.0:
             return
-        _wild_t = 1.2
+        _wild_t = float(evo_param("wild_magic", "every", 2.1))
         var pool: Array = evo_param("wild_magic", "pool", ["frost_nova", "meteor", "gravity_pull"])
         if pool.is_empty():
             return
@@ -1148,24 +1150,26 @@ class AstralClone extends Ability:
     func _wild_nova(pos: Vector2) -> void:
         var col := Color(0.6, 0.85, 1.0)
         world().fx.ring(pos, 10.0, 100.0, 0.3, col, 4.0)
+        world().fx.frost(pos, 100.0)
         for e in world().enemies.query_circle(pos, 100.0):
-            world().enemies.damage(e, _dmg(0.8), (e.pos - pos).normalized(), 60.0, col, "wild_magic")
+            world().enemies.damage(e, _dmg(0.6), (e.pos - pos).normalized(), 60.0, col, "wild_magic")
             world().enemies.slow(e, 0.4, 2.0)
 
     func _wild_meteor(pos: Vector2) -> void:
         var col := Color(1.0, 0.65, 0.3)
         world().fx.strike(pos)
         world().fx.ring(pos, 10.0, 72.0, 0.3, col, 4.0)
+        world().fx.explosion(pos, 72.0)
         Game.shake(3.0)
         for e in world().enemies.query_circle(pos, 72.0):
-            world().enemies.damage(e, _dmg(1.4), (e.pos - pos).normalized(), 90.0, col, "wild_magic")
+            world().enemies.damage(e, _dmg(1.0), (e.pos - pos).normalized(), 90.0, col, "wild_magic")
 
     func _wild_pull(pos: Vector2) -> void:
         var col := Color(0.7, 0.5, 1.0)
         world().fx.ring(pos, 8.0, 130.0, 0.3, col, 4.0)
         for e in world().enemies.query_circle(pos, 130.0):
             e.pos = e.pos.lerp(pos, 0.35)
-            world().enemies.damage(e, _dmg(0.4), (pos - e.pos).normalized(), 40.0, col, "wild_magic")
+            world().enemies.damage(e, _dmg(0.3), (pos - e.pos).normalized(), 40.0, col, "wild_magic")
 
     func hud_line() -> String:
         return "x%.2f" % float(p["projectile_mult"]) if active_t > 0.0 else "%ds" % maxi(0, ceili(t))
@@ -2044,6 +2048,7 @@ class Turds extends Ability:
                 if float(slot.get(e.uid, -9.0)) > now:
                     continue
                 slot[e.uid] = now + 2.5
+                d["hit_at"] = now
                 world().enemies.stun(e, float(p["stun"]))
                 world().fx.emit(e.pos + Vector2(0, -10), Vector2(0, -30), 0.4, 5.0, Color(1.0, 0.95, 0.5), 1, 2.0)
                 if poison:
@@ -2147,19 +2152,423 @@ class Turds extends Ability:
             if turds_dropped % int(evo_param("gosling_parade", "every_n", 5)) == 0 and goslings.size() < int(evo_param("gosling_parade", "max_alive", 3)):
                 goslings.append({"pos": pos, "ttl": float(evo_param("gosling_parade", "life", 10.0))})
         var d := {"kind": "turd", "pos": pos, "t": 0.0, "dead": false, "poison": false, "seen": {}, "r": float(p["radius"])}
+        var puff := Color(0.6, 0.4, 0.2)
+        if String(def.id) == "candy_trail":
+            # Jack's candy is a little spill of cut-out sweets (ground_layer "candy" decal), not the goose turd
+            d["kind"] = "candy"
+            d["life"] = float(p["lifetime"])
+            d["pieces"] = _candy_pile()
+            puff = def.color
         turds.append(d)
         world().add_decal(d)
-        world().fx.emit(pos, Vector2(0, -20), 0.3, 4.0, Color(0.6, 0.4, 0.2), 0, 2.0, 80.0, false)
+        world().fx.emit(pos, Vector2(0, -20), 0.3, 4.0, puff, 0, 2.0, 80.0, false)
         Audio.sfx("goblin_hit", -12.0, 0.6)
+
+    ## A believable spill: 1-2 wrapped sweets and 1-2 chocolate bars with a few candy-corn bits around them, never overlapping,
+    ## spread a little wider than tall and nudged behind Jack. Atlas columns: 0-3 wrapped, 4-7 chocolate bars, 8-16 corn.
+    func _candy_pile() -> Array:
+        var wraps: Array = [0, 1, 2, 3]
+        var bars: Array = [4, 5, 6, 7]
+        wraps.shuffle()
+        bars.shuffle()
+        var picks: Array = []   # [atlas column, footprint px] big pieces first so they claim space before the small ones
+        for k in 1 + randi() % 2:
+            picks.append([wraps[k], 14.0])       # footprints are in world px: the 8px atlas cells are drawn doubled
+        for k in 1 + randi() % 2:
+            picks.append([bars[k], 10.0])
+        for k in 2 + randi() % 3:
+            picks.append([8 + randi() % 9, 6.0])
+        var placed: Array = []   # [Vector2, footprint]
+        var out: Array = []
+        for k in picks.size():
+            var pk: Array = picks[k]
+            var spot := Vector2.ZERO
+            var found := false
+            for _try in 16:
+                var a: float = randf() * TAU
+                var rr: float = sqrt(randf())
+                var cand := Vector2(cos(a) * 20.0 * rr - player.facing_x * 4.0, sin(a) * 11.0 * rr).round()
+                var clear := true
+                for q in placed:
+                    if cand.distance_to(q[0]) < (float(pk[1]) + float(q[1])) * 0.5 + 1.0:
+                        clear = false
+                        break
+                if clear:
+                    spot = cand
+                    found = true
+                    break
+            if not found:
+                continue
+            placed.append([spot, float(pk[1])])
+            out.append({"i": int(pk[0]), "o": spot, "r": randi() % 8, "dl": float(k) * 0.04, "hop": randf_range(9.0, 15.0)})
+        return out
 
     func hud_line() -> String:
         return "%d/%d" % [turds.size(), int(round(float(p["max_turds"])))]
+
+
+# =============================================================================================== Jack candy trail
+## Candy Trail = the Turds trap (stun on step, poison on the Hexed Sweets branch) plus Jack's evolutions, all inline:
+## sugar_rush / toffee_strands (a, Lv 8), gingerbread_brigade / sugar_bomb (a, Lv 16),
+## hex_mark / poison_apple (b, Lv 8), witching_hour / bat_swarm (b, Lv 16).
+class CandyTrail extends Turds:
+    var drops := 0
+    var evo_t := 0.0
+    var bomb_cd := 0.0
+    var witch_t := 10.0
+    var witch_left := 0.0
+    var soldiers: Array = []     # gingerbread_brigade
+    var bats: Array = []         # bat_swarm
+    var clouds: Array = []       # poison_apple gas decals
+    var strands: Dictionary = {} # toffee_strands decal
+    var apple_tex: Texture2D
+    var tick := 0
+
+    func on_ready() -> void:
+        super.on_ready()
+        if has_evo("poison_apple"):
+            apple_tex = _make_apple()
+
+    func _make_apple() -> Texture2D:
+        var img := Image.create(14, 14, false, Image.FORMAT_RGBA8)
+        var cx := 6.5
+        var cy := 8.0
+        for y in 14:
+            for x in 14:
+                var dx := float(x) - cx
+                var dy := float(y) - cy
+                var lobe := absf(dx) < 1.4 and dy < -3.2        # the dip at the top
+                if dx * dx / 28.0 + dy * dy / 24.0 <= 1.0 and not (lobe and dy < -3.5):
+                    var col := Color(0.86, 0.1, 0.16)
+                    if dx + dy > 4.0:
+                        col = Color(0.42, 0.72, 0.2)             # sickly green on the shaded side: this one is poisoned
+                    elif dx + dy > 2.0:
+                        col = Color(0.58, 0.1, 0.18)
+                    if dx < -2.0 and dy > -3.0 and dy < 0.0:
+                        col = Color(1.0, 0.72, 0.72)             # shine
+                    img.set_pixel(x, y, col)
+        for y in range(2, 5):
+            img.set_pixel(6, y, Color(0.4, 0.24, 0.1))           # stem
+        for q in [Vector2i(7, 3), Vector2i(8, 3), Vector2i(8, 2), Vector2i(9, 2)]:
+            img.set_pixel(q.x, q.y, Color(0.35, 0.85, 0.25))     # leaf
+        return ImageTexture.create_from_image(img)
+
+    func update(delta: float) -> void:
+        var now: float = world().run_time
+        bomb_cd -= delta
+        # witching_hour: a timed window of triple-speed drops and doubled poison
+        if has_evo("witching_hour"):
+            if witch_left > 0.0:
+                witch_left -= delta
+                t -= delta * (float(evo_param("witching_hour", "drop_mult", 3.0)) - 1.0)
+                if witch_left <= 0.0:
+                    world().fx.ring(player.global_position, 6.0, 60.0, 0.4, Color(0.6, 0.3, 0.9), 2.0)
+            else:
+                witch_t -= delta
+                if witch_t <= 0.0:
+                    witch_t = float(evo_param("witching_hour", "every", 25.0))
+                    witch_left = float(evo_param("witching_hour", "duration", 6.0))
+                    world().fx.float_text(player.global_position + Vector2(0, -40), "WITCHING HOUR", Color(0.75, 0.45, 1.0), 18)
+                    world().fx.ring(player.global_position, 8.0, 150.0, 0.6, Color(0.6, 0.3, 0.9), 3.0)
+                    Audio.sfx("goblin_hit", -6.0, 0.5)
+        super.update(delta)
+        _step_soldiers(delta)
+        _step_bats(delta)
+        _step_clouds(delta)
+        evo_t -= delta
+        if evo_t > 0.0:
+            return
+        evo_t = 0.12
+        tick += 1
+        if has_evo("sugar_rush"):
+            _rush(now)
+        if has_evo("toffee_strands"):
+            _strands()
+        if has_evo("sugar_bomb") and bomb_cd <= 0.0:
+            _bomb_check()
+        if has_evo("hex_mark"):
+            _hex_scan()
+        if witch_left > 0.0:
+            _witch_poison()
+
+    func _drop() -> void:
+        drops += 1
+        if has_evo("poison_apple") and drops % int(evo_param("poison_apple", "every_n", 4)) == 0 and _lob_apple():
+            return
+        super._drop()
+        if has_evo("gingerbread_brigade") and drops % int(evo_param("gingerbread_brigade", "every_n", 5)) == 0 and soldiers.size() < int(evo_param("gingerbread_brigade", "max_alive", 3)):
+            _hatch()
+
+    func on_kill(e) -> void:
+        super.on_kill(e)
+        if has_evo("bat_swarm") and e.poison_t > 0.0 and bats.size() < int(evo_param("bat_swarm", "max_bats", 6)):
+            bats.append({"pos": e.pos + Vector2(0, -8), "ttl": float(evo_param("bat_swarm", "life", 4.0)), "uid": -1, "ph": randf() * TAU})
+            world().fx.emit(e.pos, Vector2(0, -40), 0.4, 4.0, Color(0.5, 0.2, 0.8), 0, 2.0, 0.0, true)
+
+    ## ---- Sugar Rush ---------------------------------------------------------------------------
+    func _rush(_now: float) -> void:
+        var r := (float(p["radius"]) + 8.0) * player.stat("area")
+        for d in turds:
+            if player.global_position.distance_to(d["pos"]) <= r:
+                player.add_buff("sugar_rush", float(evo_param("sugar_rush", "duration", 2.0)), {}, {"move_speed": 1.0 + float(evo_param("sugar_rush", "speed_bonus", 0.25))})
+                world().fx.emit(player.global_position + Vector2(0, 6), Vector2(randf_range(-20.0, 20.0), randf_range(-30.0, -5.0)), 0.4, 3.0, [Color(1.0, 0.2, 0.25), Color(1.0, 1.0, 1.0), Color(1.0, 0.85, 0.2)][randi() % 3], 0, 2.0, 0.0, true)
+                return
+        # while the buff runs, a few sugar sparks trail Jack
+        for b in player.buffs:
+            if b["id"] == "sugar_rush" and tick % 2 == 0:
+                world().fx.emit(player.global_position + Vector2(-player.facing_x * 8.0, 6.0), Vector2(randf_range(-10.0, 10.0), -12.0), 0.35, 2.5, [Color(1.0, 0.3, 0.35), Color(1.0, 0.95, 0.5)][randi() % 2], 0, 2.0, 0.0, true)
+
+    ## ---- Toffee Strands -----------------------------------------------------------------------
+    func _strands() -> void:
+        if strands.is_empty():
+            strands = {"kind": "strands", "pos": player.global_position, "t": 0.0, "dead": false, "links": []}
+            world().add_decal(strands)
+        strands["pos"] = player.global_position
+        strands["t"] = float(strands["t"]) + 0.12
+        var links: Array = []
+        var reach := float(evo_param("toffee_strands", "link_range", 120.0))
+        for i in turds.size():
+            for j in range(i + 1, turds.size()):
+                var a: Vector2 = turds[i]["pos"]
+                var b: Vector2 = turds[j]["pos"]
+                if a.distance_to(b) <= reach:
+                    links.append([a, b])
+        strands["links"] = links
+        var slow := float(evo_param("toffee_strands", "slow", 0.6))
+        var width := float(evo_param("toffee_strands", "width", 8.0))
+        for l in links:
+            for e in world().enemies.query_segment(l[0], l[1], width):
+                if e.def.height == 1:
+                    continue
+                world().enemies.slow(e, slow, 0.4)
+
+    ## ---- Gingerbread Brigade -----------------------------------------------------------------
+    func _hatch() -> void:
+        soldiers.append({"pos": player.global_position + Vector2(randf_range(-10.0, 10.0), 4.0), "ttl": float(evo_param("gingerbread_brigade", "life", 10.0)), "atk": 0.0, "face": 1.0, "walk": 0.0})
+        world().fx.ring(player.global_position, 3.0, 20.0, 0.25, Color(0.95, 0.7, 0.3), 2.0)
+        for k in 8:
+            world().fx.emit(player.global_position, Vector2.from_angle(randf() * TAU) * 50.0, 0.4, 2.5, [Color(1.0, 1.0, 1.0), Color(0.85, 0.55, 0.25)][k % 2], 0, 2.0, 60.0, false)
+
+    func _step_soldiers(delta: float) -> void:
+        var mult := float(evo_param("gingerbread_brigade", "mult", 0.5))
+        for i in range(soldiers.size() - 1, -1, -1):
+            var s: Dictionary = soldiers[i]
+            s["ttl"] = float(s["ttl"]) - delta
+            s["atk"] = float(s["atk"]) - delta
+            if float(s["ttl"]) <= 0.0:
+                world().fx.hit_sparks(s["pos"], Vector2.UP, Color(0.9, 0.6, 0.3), 6)
+                soldiers.remove_at(i)
+                continue
+            var tgt: EnemyManager.E = world().enemies.nearest(s["pos"], 300.0)
+            var goal: Vector2 = player.global_position + Vector2(float(i - 1) * 22.0, 14.0)
+            if tgt != null:
+                goal = tgt.pos
+            var to: Vector2 = goal - (s["pos"] as Vector2)
+            var reach := 13.0 if tgt != null else 26.0
+            if to.length() > reach:
+                s["pos"] = (s["pos"] as Vector2) + to.normalized() * 100.0 * delta
+                s["walk"] = float(s["walk"]) + delta * 10.0
+                if absf(to.x) > 2.0:
+                    s["face"] = signf(to.x)
+            elif tgt != null and float(s["atk"]) <= 0.0:
+                s["atk"] = 0.6
+                world().enemies.damage(tgt, dmg(mult), to.normalized(), 50.0, Color(1.0, 0.7, 0.4), "ginger_%d" % i)
+                world().fx.hit_sparks(tgt.pos, to, Color(1.0, 0.85, 0.5), 4)
+
+    ## ---- Sugar Bomb ---------------------------------------------------------------------------
+    func _bomb_check() -> void:
+        if turds.is_empty():
+            return
+        var near: Array = world().enemies.query_circle(player.global_position, float(evo_param("sugar_bomb", "radius", 150.0)))
+        if near.size() < int(evo_param("sugar_bomb", "min_enemies", 4)):
+            return
+        bomb_cd = float(evo_param("sugar_bomb", "cooldown", 10.0))
+        var stun := float(evo_param("sugar_bomb", "stun", 0.8))
+        var kb := float(evo_param("sugar_bomb", "knockback", 140.0))
+        var pop_r := 56.0 * player.stat("area")
+        for d in turds:
+            d["dead"] = true
+            var at: Vector2 = d["pos"]
+            world().fx.ring(at, 4.0, pop_r, 0.3, Color(1.0, 0.6, 0.85), 3.0)
+            world().fx.hit_sparks(at, Vector2.UP, Color(1.0, 0.9, 0.5), 10)
+            for k in 14:
+                world().fx.emit(at, Vector2.from_angle(randf() * TAU) * randf_range(40.0, 130.0), randf_range(0.4, 0.8), randf_range(2.0, 4.0), [Color(1.0, 0.15, 0.2), Color(1.0, 1.0, 1.0), Color(1.0, 0.85, 0.15), Color(0.6, 0.35, 0.1)][k % 4], 0, 2.0, 120.0, false)
+            for e in world().enemies.query_circle(at, pop_r):
+                world().enemies.stun(e, stun)
+                e.knock += (e.pos - at).normalized() * kb
+                world().enemies.damage(e, dmg(0.5), (e.pos - at).normalized(), 0.0, Color(1.0, 0.6, 0.85), "sugar_bomb")
+        turds.clear()
+        Game.shake(4.0)
+        Audio.sfx("goblin_hit", -4.0, 1.6)
+
+    ## ---- Hex Mark -----------------------------------------------------------------------------
+    func _hex_scan() -> void:
+        var taken := float(evo_param("hex_mark", "taken", 1.2))
+        var dur := float(evo_param("hex_mark", "duration", 5.0))
+        for d in turds:
+            if not bool(d.get("poison", false)):
+                continue
+            for e in world().enemies.query_ground_circle(d["pos"], float(p["radius"]) * player.stat("area") + 6.0):
+                if e.poison_t > 0.0:
+                    if not world().enemies.has_mark(e, "vulnerable"):
+                        world().fx.star(e.pos + Vector2(0, -12), 8.0, Color(0.7, 0.35, 1.0), 0.3)
+                    world().enemies.mark(e, "vulnerable", dur, "hex_mark", {"taken": taken})
+
+    ## ---- Poison Apple -------------------------------------------------------------------------
+    func _lob_apple() -> bool:
+        var rng := float(evo_param("poison_apple", "throw_range", 160.0))
+        if world().enemies.query_circle(player.global_position, rng + 60.0).is_empty():
+            return false
+        var spot: Vector2 = EvoPrims.densest_cluster(world(), player.global_position, rng + 60.0, 60.0, [])
+        var off: Vector2 = spot - player.global_position
+        if off.length() > rng + 40.0:
+            spot = player.global_position + off.normalized() * (rng + 40.0)
+        var from: Vector2 = player.global_position + Vector2(0, -12)
+        var r: float = float(evo_param("poison_apple", "radius", 50.0)) * player.stat("area")
+        var l = world().projectiles.launch_lob(from, spot, 0.65, clampf(26.0 + from.distance_to(spot) * 0.25, 34.0, 80.0), r, apple_tex, Callable(self, "_apple_land"))
+        l.color = Color(0.55, 0.9, 0.3)
+        l.spin = 8.0
+        l.tell = true
+        Audio.sfx("button_click", -5.0, 0.7, 0.0)
+        return true
+
+    func _apple_land(l) -> void:
+        var at: Vector2 = l.to
+        var r: float = l.radius
+        var life := float(evo_param("poison_apple", "cloud_life", 3.0))
+        world().fx.ring(at, 6.0, r, 0.3, Color(0.5, 1.0, 0.3), 3.0)
+        world().fx.hit_sparks(at, Vector2.UP, Color(0.6, 1.0, 0.3), 10)
+        Audio.sfx("goblin_hit", -6.0, 0.7)
+        var d := {"kind": "gas", "pos": at, "t": 0.0, "dead": false, "r": r, "life": life, "tick": 0.0}
+        clouds.append(d)
+        world().add_decal(d)
+        for e in world().enemies.query_circle(at, r):
+            world().enemies.damage(e, dmg(1.0), (e.pos - at).normalized(), 60.0, Color(0.6, 1.0, 0.3), "apple")
+
+    func _step_clouds(delta: float) -> void:
+        var dps := maxf(float(p["poison_dps"]), 5.0) * player.stat("damage")
+        for i in range(clouds.size() - 1, -1, -1):
+            var c: Dictionary = clouds[i]
+            c["t"] = float(c["t"]) + delta
+            if float(c["t"]) >= float(c["life"]):
+                c["dead"] = true
+                clouds.remove_at(i)
+                continue
+            c["tick"] = float(c["tick"]) - delta
+            if float(c["tick"]) <= 0.0:
+                c["tick"] = 0.3
+                for e in world().enemies.query_circle(c["pos"], float(c["r"])):
+                    world().enemies.poison(e, dps, 1.5)
+
+    ## ---- Witching Hour ------------------------------------------------------------------------
+    func _witch_poison() -> void:
+        var dps := float(p["poison_dps"]) * player.stat("damage") * float(evo_param("witching_hour", "poison_mult", 2.0))
+        if dps <= 0.0:
+            return
+        for e in world().enemies.active:
+            if e.poison_t > 0.0:
+                e.poison_dps = maxf(e.poison_dps, dps)
+
+    ## ---- Bat Swarm ----------------------------------------------------------------------------
+    func _step_bats(delta: float) -> void:
+        var seek := float(evo_param("bat_swarm", "seek_range", 200.0))
+        for i in range(bats.size() - 1, -1, -1):
+            var b: Dictionary = bats[i]
+            b["ttl"] = float(b["ttl"]) - delta
+            b["ph"] = float(b["ph"]) + delta * 18.0
+            if float(b["ttl"]) <= 0.0:
+                bats.remove_at(i)
+                continue
+            var tgt: EnemyManager.E = null
+            if int(b["uid"]) >= 0:
+                for e in world().enemies.query_circle(b["pos"], seek + 40.0):
+                    if e.uid == int(b["uid"]) and e.alive:
+                        tgt = e
+                        break
+            if tgt == null:
+                var best := seek * seek
+                for e in world().enemies.query_circle(b["pos"], seek):
+                    if e.alive and e.poison_t <= 0.0:
+                        var dd: float = e.pos.distance_squared_to(b["pos"])
+                        if dd < best:
+                            best = dd
+                            tgt = e
+                b["uid"] = tgt.uid if tgt != null else -1
+            if tgt == null:
+                b["pos"] = (b["pos"] as Vector2) + Vector2(cos(float(b["ph"]) * 0.2), sin(float(b["ph"]) * 0.3)) * 30.0 * delta
+                continue
+            var to: Vector2 = (tgt.pos + Vector2(0, -6)) - (b["pos"] as Vector2)
+            if to.length() < 10.0:
+                world().enemies.poison(tgt, maxf(float(p["poison_dps"]), 3.0) * player.stat("damage"), float(p["poison_time"]))
+                world().fx.hit_sparks(tgt.pos, Vector2.UP, Color(0.5, 1.0, 0.3), 6)
+                bats.remove_at(i)
+                continue
+            b["pos"] = (b["pos"] as Vector2) + to.normalized() * 210.0 * delta
+
+    ## ---- drawing ------------------------------------------------------------------------------
+    func draw_overlay(c: Node2D) -> void:
+        var o: Vector2 = player.global_position
+        for s in soldiers:
+            _draw_ginger(c, (s["pos"] as Vector2) - o, float(s["face"]), float(s["walk"]), float(s["atk"]))
+        for b in bats:
+            _draw_bat(c, (b["pos"] as Vector2) - o, float(b["ph"]))
+        if witch_left > 0.0:
+            var k: float = witch_left / float(evo_param("witching_hour", "duration", 6.0))
+            var pulse: float = 0.6 + 0.4 * sin(world().run_time * 6.0)
+            c.draw_arc(Vector2(0, 4), 26.0 + 4.0 * pulse, 0.0, TAU, 40, Color(0.65, 0.35, 0.95, 0.35 + 0.25 * k), 1.5)
+            # a crescent moon over Jack's head
+            var m := Vector2(26, -34)
+            c.draw_circle(m, 6.0, Color(0.95, 0.9, 0.6, 0.9))
+            c.draw_circle(m + Vector2(3, -1), 5.0, Color(0.18, 0.1, 0.3, 0.95))
+
+    func _draw_ginger(c: Node2D, at: Vector2, face: float, walk: float, atk: float) -> void:
+        var f: float = 1.0 if face >= 0.0 else -1.0
+        var b: Vector2 = at.round()
+        var tan := Color(0.8, 0.5, 0.22)
+        var dark := Color(0.5, 0.3, 0.12)
+        var step: int = int(walk) % 2
+        c.draw_rect(Rect2(b + Vector2(-4, 1), Vector2(9, 2)), Color(0, 0, 0, 0.25))
+        c.draw_rect(Rect2(b + Vector2(-3, -1 - step), Vector2(3, 3)), dark)
+        c.draw_rect(Rect2(b + Vector2(1, -2 + step), Vector2(3, 3)), dark)
+        c.draw_rect(Rect2(b + Vector2(-3, -7), Vector2(7, 6)), tan)
+        c.draw_rect(Rect2(b + Vector2(-5, -7), Vector2(2, 2)), tan)
+        c.draw_rect(Rect2(b + Vector2(4, -7), Vector2(2, 2)), tan)
+        c.draw_rect(Rect2(b + Vector2(-2, -12), Vector2(5, 5)), tan)
+        c.draw_rect(Rect2(b + Vector2(-1, -11), Vector2(1, 1)), Color.WHITE)
+        c.draw_rect(Rect2(b + Vector2(1, -11), Vector2(1, 1)), Color.WHITE)
+        c.draw_rect(Rect2(b + Vector2(-1, -9), Vector2(3, 1)), Color(1.0, 1.0, 1.0, 0.9))
+        c.draw_rect(Rect2(b + Vector2(0, -6), Vector2(1, 1)), Color(0.9, 0.15, 0.2))
+        c.draw_rect(Rect2(b + Vector2(0, -4), Vector2(1, 1)), Color(0.9, 0.15, 0.2))
+        # candy-cane sword on the facing side; it jabs forward during an attack
+        var jab: float = 3.0 if atk > 0.35 else 0.0
+        var sx: float = (5.0 + jab) * f
+        for k in 5:
+            c.draw_rect(Rect2(b + Vector2(sx + float(k) * f * 1.0 - (0.0 if f > 0.0 else 1.0), -9.0 + float(k) * -0.0 - float(k)), Vector2(1, 1)), Color(0.95, 0.15, 0.2) if k % 2 == 0 else Color.WHITE)
+
+    func _draw_bat(c: Node2D, at: Vector2, ph: float) -> void:
+        var b: Vector2 = at.round()
+        var ink := Color(0.16, 0.07, 0.26)
+        c.draw_rect(Rect2(b + Vector2(-1, -1), Vector2(3, 3)), ink)
+        if int(ph) % 2 == 0:
+            c.draw_rect(Rect2(b + Vector2(-6, -3), Vector2(5, 2)), ink)
+            c.draw_rect(Rect2(b + Vector2(2, -3), Vector2(5, 2)), ink)
+        else:
+            c.draw_rect(Rect2(b + Vector2(-6, 0), Vector2(5, 2)), ink)
+            c.draw_rect(Rect2(b + Vector2(2, 0), Vector2(5, 2)), ink)
+        c.draw_rect(Rect2(b + Vector2(-1, -2), Vector2(1, 1)), Color(0.5, 1.0, 0.3))
+        c.draw_rect(Rect2(b + Vector2(1, -2), Vector2(1, 1)), Color(0.5, 1.0, 0.3))
+        c.draw_rect(Rect2(b + Vector2(0, 2), Vector2(1, 2)), Color(0.5, 1.0, 0.3, 0.8))
 
 
 # =============================================================================================== Fun-Guy
 class NutrientBloom extends Ability:
     const PULL_SPEED := 260.0
     const SFX_GAP := 0.06
+    # Hyphal Net's palette, shared by the Fun-Guy evolution visuals.
+    const SH_RED := Color(0.9, 0.0, 0.0)
+    const SH_WHITE := Color(1.0, 1.0, 1.0)
+    const SH_STEM := Color(0.851, 0.878, 0.584)
+    const DRIP := Color(0.8, 0.95, 0.35)
 
     var blooms: Array = []
     var stacks := 0
@@ -2168,6 +2577,18 @@ class NutrientBloom extends Ability:
     var aura_t := 0.0
     var last_sfx := -1.0
     var buff_t := 0.0
+    # ---- evolution state (inline, see has_evo) ----
+    var truffle: Dictionary = {}     # truffle_hunt: the live truffle decal {pos, t, life, dead}
+    var truffle_t := 0.0
+    var nova_fx: Dictionary = {}     # fruiting_burst: {t, r}
+    var barrier_t := 0.0
+    var barrier_flash := 0.0
+    var inside: Dictionary = {}      # digestive_enzymes: uid -> {e, t} seconds spent in the aura
+    var dissolved: Dictionary = {}   # digestive_enzymes: uid -> enemy, for the drip visual
+    var grabbed: Array = []          # honey_fungus: enemies currently held by a feeler
+    var grab_t := 0.0
+    var siphoned: Array = []         # parasitic_siphon: elites/bosses currently drained
+    var anim_t := 0.0
 
     func stack_count() -> int:
         return stacks
@@ -2176,22 +2597,60 @@ class NutrientBloom extends Ability:
         return (float(p["aura_radius"]) + float(p["aura_radius_per_stack"]) * float(stacks)) * player.stat("area")
 
     func on_kill(e) -> void:
-        if blooms.size() >= int(round(float(p["max_blooms"]))) or randf() > float(p["bloom_chance"]):
+        if randf() > float(p["bloom_chance"]):
+            return
+        if has_evo("compost_heap") and _merge_bloom(e.pos):
+            return
+        if blooms.size() >= int(round(float(p["max_blooms"]))):
             return
         var life: float = maxf(1.0, float(p["bloom_life"]))
-        var d := {"kind": "bloom", "pos": e.pos, "t": 0.0, "dead": false, "r": float(p["absorb_radius"]), "life": life}
+        var d := {"kind": "bloom", "pos": e.pos, "t": 0.0, "dead": false, "r": float(p["absorb_radius"]), "life": life, "mult": 1}
         blooms.append(d)
         world().add_decal(d)
 
+    ## Compost Heap: a fresh bloom near an existing one feeds it instead (bigger, worth more, and its life is topped up).
+    func _merge_bloom(pos: Vector2) -> bool:
+        var reach: float = float(evo_param("compost_heap", "merge_radius", 60.0))
+        var top: int = int(round(float(evo_param("compost_heap", "max_mult", 4.0))))
+        var best: Dictionary = {}
+        var best_d: float = reach
+        for b in blooms:
+            if int(b["mult"]) >= top:
+                continue
+            var d: float = (b["pos"] as Vector2).distance_to(pos)
+            if d <= best_d:
+                best_d = d
+                best = b
+        if best.is_empty():
+            return false
+        best["mult"] = int(best["mult"]) + 1
+        best["t"] = maxf(0.0, float(best["t"]) - 1.5)
+        world().fx.ring(best["pos"], 3.0, 18.0 + 4.0 * float(best["mult"]), 0.25, def.color, 2.0)
+        return true
+
     func update(delta: float) -> void:
+        anim_t += delta
         _step_blooms(delta)
         _step_stacks(delta)
         if float(p["aura_radius"]) > 0.0:
             _step_aura(delta)
             player.aura_r = aura_radius()
-            player.aura_col = def.color
+            player.aura_col = def.color.lerp(Color.WHITE, clampf(barrier_flash * 3.0, 0.0, 0.8))
+            if has_evo("antibiotic_barrier"):
+                _barrier(delta)
+            if has_evo("honey_fungus"):
+                _step_honey(delta)
         else:
             player.aura_r = 0.0
+        barrier_flash = maxf(0.0, barrier_flash - delta)
+        if has_evo("truffle_hunt"):
+            _step_truffle(delta)
+        if has_evo("fruiting_burst") and stacks > 0 and stacks >= int(round(float(p["max_stacks"]))):
+            _fruiting_burst()
+        if not nova_fx.is_empty():
+            nova_fx["t"] = float(nova_fx["t"]) + delta
+            if float(nova_fx["t"]) >= 0.55:
+                nova_fx.clear()
         buff_t -= delta
         if buff_t <= 0.0:
             buff_t = 0.25
@@ -2215,22 +2674,27 @@ class NutrientBloom extends Ability:
                 b["pos"] = bpos
                 d = bpos.distance_to(player.global_position)
             if d <= touch:
-                _absorb()
+                _absorb(int(b.get("mult", 1)))
                 b["dead"] = true
                 blooms.remove_at(i)
 
-    func _absorb() -> void:
-        player.heal(float(p["heal_per_bloom"]))
+    func _absorb(mult: int = 1) -> void:
         hold = float(p["stack_hold"])
         decay = float(p["stack_decay"])
-        if stacks < int(round(float(p["max_stacks"]))):
-            stacks += 1
-        elif float(p["shield_per_overflow"]) > 0.0:
-            var cap: float = player.stat("max_hp") * float(p["shield_cap_pct"])
-            player.armor = minf(cap, player.armor + float(p["shield_per_overflow"]))
+        for _k in maxi(1, mult):   # a merged (Compost Heap) bloom counts as several
+            player.heal(float(p["heal_per_bloom"]))
+            if stacks < int(round(float(p["max_stacks"]))):
+                stacks += 1
+            elif float(p["shield_per_overflow"]) > 0.0:
+                var cap: float = player.stat("max_hp") * float(p["shield_cap_pct"])
+                player.armor = minf(cap, player.armor + float(p["shield_per_overflow"]))
+        if has_evo("nutrient_relay"):
+            var w = player.weapon
+            if w != null and w.has_method("relay_pulse"):
+                w.relay_pulse(float(evo_param("nutrient_relay", "pulse_mult", 0.5)), float(evo_param("nutrient_relay", "refresh", 1.0)))
         if world().run_time - last_sfx >= SFX_GAP:
             last_sfx = world().run_time
-            Audio.sfx(def.audio_event, -10.0, 1.2)
+            Audio.sfx(def.audio_event, -10.0, 1.2 if mult <= 1 else 0.9)
 
     func _step_stacks(delta: float) -> void:
         if stacks <= 0:
@@ -2247,17 +2711,227 @@ class NutrientBloom extends Ability:
         aura_t -= delta
         if aura_t > 0.0:
             return
-        aura_t = maxf(0.1, float(p["aura_tick"]))
+        var tick: float = maxf(0.1, float(p["aura_tick"]))
+        aura_t = tick
         var r: float = aura_radius()
         var dmg: float = (float(p["aura_dmg"]) + float(p["aura_dmg_per_stack"]) * float(stacks)) * player.stat("damage")
         var played := false
+        var seen := {}
+        var enzymes: bool = has_evo("digestive_enzymes")
         for e in world().enemies.query_ground_circle(player.global_position, r):
             if not e.alive:
                 continue
             world().enemies.damage(e, dmg, e.pos - player.global_position, 10.0, def.color)
             played = true
+            if enzymes:
+                _dissolve(e, tick, seen)
+        if enzymes:
+            for uid in inside.keys():
+                var rec: Dictionary = inside[uid]
+                if not seen.has(uid) or not rec["e"].alive:
+                    inside.erase(uid)
+                    dissolved.erase(uid)
+        if has_evo("parasitic_siphon"):
+            _siphon(r, tick)
+        else:
+            siphoned.clear()
         if played:
             Audio.sfx(def.audio_event, -12.0, 0.7)
+
+    # ------------------------------------------------------------------------------ evolutions
+    ## Digestive Enzymes: staying in the aura long enough dissolves an enemy (takes more damage, slower).
+    func _dissolve(e, tick: float, seen: Dictionary) -> void:
+        seen[e.uid] = true
+        var rec: Dictionary = inside.get(e.uid, {})
+        if rec.is_empty() or rec["e"] != e:
+            rec = {"e": e, "t": 0.0}
+            inside[e.uid] = rec
+        rec["t"] = float(rec["t"]) + tick
+        if float(rec["t"]) >= float(evo_param("digestive_enzymes", "time_in", 2.0)):
+            world().enemies.mark(e, "dissolved", tick + 0.4, "digest", {"taken": float(evo_param("digestive_enzymes", "taken", 1.25))})
+            world().enemies.slow(e, float(evo_param("digestive_enzymes", "slow", 0.8)), tick + 0.4)
+            dissolved[e.uid] = e
+
+    ## Parasitic Siphon: an elite or boss inside the aura takes extra damage and feeds the player.
+    func _siphon(r: float, tick: float) -> void:
+        siphoned.clear()
+        for e in world().enemies.query_circle(player.global_position, r):
+            if not e.alive or not (e.is_elite or float(e.def.boss_time) > 0.0):
+                continue
+            siphoned.append(e)
+            world().enemies.mark(e, "vulnerable", tick + 0.4, "siphon", {"taken": float(evo_param("parasitic_siphon", "taken", 1.15))})
+        if not siphoned.is_empty():
+            player.heal(player.stat("max_hp") * float(evo_param("parasitic_siphon", "heal_pct", 0.01)) * tick * float(mini(siphoned.size(), 3)))
+
+    ## Antibiotic Barrier: hostile projectiles that enter the aura are destroyed.
+    func _barrier(delta: float) -> void:
+        barrier_t -= delta
+        if barrier_t > 0.0:
+            return
+        barrier_t = 0.05
+        var pm = world().projectiles
+        var center: Vector2 = player.global_position
+        var r: float = aura_radius()
+        var spots: Array = []
+        for pr in pm.live:
+            if pr.kind == ProjectileManager.Kind.HOSTILE and pr.pos.distance_squared_to(center) <= (r + pr.radius) * (r + pr.radius):
+                spots.append(pr.pos)
+        if spots.is_empty():
+            return
+        pm.intercept(center, r, "destroy")
+        barrier_flash = 0.25
+        for i in mini(spots.size(), 6):
+            var sp: Vector2 = spots[i]
+            world().fx.ring(sp, 2.0, 12.0, 0.2, SH_WHITE, 2.0)
+            for k in 4:
+                world().fx.emit(sp, Vector2.from_angle(TAU * float(k) / 4.0 + randf()) * 50.0, 0.3, 2.0, def.color, 1, 3.0)
+        if world().run_time - last_sfx >= SFX_GAP:
+            last_sfx = world().run_time
+            Audio.sfx(def.audio_event, -8.0, 1.8)
+
+    ## Honey Fungus: feelers hold the nearest few enemies outside the aura and drag them slowly in.
+    func _step_honey(delta: float) -> void:
+        var center: Vector2 = player.global_position
+        var r: float = aura_radius()
+        grab_t -= delta
+        if grab_t <= 0.0:
+            grab_t = 0.4
+            grabbed.clear()
+            var cands: Array = []
+            for e in world().enemies.query_ground_circle(center, float(evo_param("honey_fungus", "range", 220.0))):
+                if e.alive and float(e.def.boss_time) <= 0.0 and e.pos.distance_to(center) > r:
+                    cands.append(e)
+            cands.sort_custom(func(a, b): return a.pos.distance_squared_to(center) < b.pos.distance_squared_to(center))
+            for i in mini(int(round(float(evo_param("honey_fungus", "targets", 3.0)))), cands.size()):
+                grabbed.append(cands[i])
+        var pull: float = float(evo_param("honey_fungus", "drag_px", 40.0)) * 8.0   # e.knock decays at rate 8, so this settles at drag_px per second
+        for e in grabbed:
+            if not e.alive or e.pos.distance_to(center) <= r:
+                continue
+            e.knock += (center - e.pos).normalized() * pull * delta
+            world().enemies.slow(e, 0.6, 0.3)
+
+    ## Truffle Hunt: every so often a truffle sprouts a way off; reaching it in time fills Nutrient and heals.
+    func _step_truffle(delta: float) -> void:
+        if truffle.is_empty():
+            truffle_t += delta
+            if truffle_t >= float(evo_param("truffle_hunt", "every", 25.0)):
+                truffle_t = 0.0
+                var off: Vector2 = Vector2.from_angle(randf() * TAU) * float(evo_param("truffle_hunt", "distance", 250.0))
+                off.y = clampf(off.y, -110.0, 90.0)   # keep it on screen and clear of the HUD panels: the view is wider than it is tall
+                truffle = {"kind": "truffle", "pos": player.global_position + off, "t": 0.0, "dead": false, "life": float(evo_param("truffle_hunt", "window", 10.0))}
+                world().add_decal(truffle)
+                world().fx.ring(truffle["pos"], 4.0, 30.0, 0.35, def.color, 2.0)
+                Audio.sfx(def.audio_event, -6.0, 1.6)
+            return
+        truffle["t"] = float(truffle["t"]) + delta
+        var tp: Vector2 = truffle["pos"]
+        if player.global_position.distance_to(tp) <= float(p["absorb_radius"]) * 0.7:
+            stacks = int(round(float(p["max_stacks"])))
+            hold = float(p["stack_hold"])
+            decay = float(p["stack_decay"])
+            player.heal(player.stat("max_hp") * float(evo_param("truffle_hunt", "heal_pct", 0.2)))
+            world().fx.ring(tp, 4.0, 60.0, 0.4, def.color, 3.0)
+            world().fx.float_text(tp + Vector2(0, -16), "TRUFFLE!", def.color, 20)
+            for k in 14:
+                world().fx.emit(tp, Vector2.from_angle(TAU * float(k) / 14.0) * 70.0, 0.5, 3.0, def.color if k % 2 == 0 else SH_WHITE, 1, 3.0)
+            Audio.sfx(def.audio_event, -4.0, 1.4)
+            truffle["dead"] = true
+            truffle = {}
+        elif float(truffle["t"]) >= float(truffle["life"]):
+            truffle["dead"] = true
+            truffle = {}
+
+    ## Fruiting Burst: at full Nutrient the stacks are spent in a nova and a heal.
+    func _fruiting_burst() -> void:
+        var center: Vector2 = player.global_position
+        var r: float = float(evo_param("fruiting_burst", "radius", 110.0)) * player.stat("area")
+        var amt: float = float(stacks) * float(evo_param("fruiting_burst", "nova_per_stack", 1.0)) * player.stat("damage")
+        for e in world().enemies.query_circle(center, r):
+            if e.alive:
+                world().enemies.damage(e, amt, e.pos - center, 140.0, def.color)
+        player.heal(player.stat("max_hp") * float(evo_param("fruiting_burst", "heal_pct", 0.15)))
+        stacks = 0
+        hold = 0.0
+        decay = float(p["stack_decay"])
+        nova_fx = {"t": 0.0, "r": r}
+        world().fx.ring(center, 6.0, r, 0.45, def.color, 4.0)
+        world().fx.ring(center, 4.0, r * 0.7, 0.35, SH_WHITE, 2.0)
+        for k in 28:
+            world().fx.emit(center + Vector2(0, -8), Vector2.from_angle(TAU * float(k) / 28.0) * randf_range(60.0, 130.0), 0.6, 3.0, SH_RED if k % 3 == 0 else (SH_WHITE if k % 3 == 1 else def.color), 1, 3.0)
+        world().fx.float_text(center + Vector2(0, -34), "FRUITING!", def.color, 22)
+        Game.shake(3.0)
+        Audio.sfx(def.audio_event, -2.0, 0.7)
+
+    func draw_overlay(c: Node2D) -> void:
+        var origin: Vector2 = player.global_position
+        if not nova_fx.is_empty():
+            var nt: float = float(nova_fx["t"]) / 0.55
+            var nr: float = float(nova_fx["r"]) * (1.0 - pow(1.0 - clampf(nt, 0.0, 1.0), 3.0))
+            var na: float = clampf(1.0 - nt, 0.0, 1.0)
+            var dots: int = clampi(int(TAU * nr / 7.0), 12, 90)
+            for k in dots:
+                var ang: float = TAU * float(k) / float(dots)
+                var pt: Vector2 = (Vector2(0, -8) + Vector2.from_angle(ang) * nr).round()
+                c.draw_rect(Rect2(pt - Vector2(1, 1), Vector2(3, 3)), Color(SH_RED if k % 2 == 0 else SH_WHITE, na))
+                if k % 6 == 0:
+                    c.draw_line(pt, (Vector2(0, -8) + Vector2.from_angle(ang) * nr * 0.8).round(), Color(def.color, na * 0.8), 2.0, false)
+        for e in dissolved.values():
+            if e == null or not is_instance_valid(e) or not e.alive:
+                continue
+            var ep: Vector2 = (e.pos as Vector2).round() - origin
+            for k in 3:
+                var fall: float = fposmod(anim_t * 1.6 + float(k) * 0.33, 1.0)
+                c.draw_rect(Rect2(ep + Vector2(-7.0 + float(k) * 7.0, -24.0 + fall * 22.0), Vector2(3, 4)), Color(DRIP, 1.0 - fall * 0.5))
+                c.draw_rect(Rect2(ep + Vector2(-6.0 + float(k) * 7.0, -23.0 + fall * 22.0), Vector2(1, 1)), Color(1.0, 1.0, 0.8, 1.0 - fall * 0.5))
+            c.draw_rect(Rect2(ep + Vector2(-8, -1), Vector2(16, 3)), Color(DRIP, 0.4))
+        var r: float = aura_radius()
+        for e in grabbed:
+            if e == null or not is_instance_valid(e) or not e.alive:
+                continue
+            var tip: Vector2 = (e.pos as Vector2).round() + Vector2(0, -8) - origin
+            var dir: Vector2 = tip.normalized()
+            var start: Vector2 = Vector2(0, -8) + dir * r
+            var span: float = start.distance_to(tip)
+            if span < 8.0:
+                continue
+            var perp := Vector2(-dir.y, dir.x)
+            var segs: int = clampi(int(span / 8.0), 3, 30)
+            var pts := PackedVector2Array()
+            for i in segs + 1:
+                var f: float = float(i) / float(segs)
+                pts.append((start.lerp(tip, f) + perp * sin(f * 8.0 - anim_t * 4.0) * 3.0 * sin(f * PI)).round())
+            c.draw_polyline(pts, Color(0.62, 0.4, 0.1, 0.95), 4.0, false)
+            c.draw_polyline(pts, Color(def.color, 0.95), 2.0, false)
+            c.draw_rect(Rect2(tip - Vector2(3, 3), Vector2(6, 6)), Color(def.color, 0.9))
+            c.draw_rect(Rect2(tip - Vector2(1, 2), Vector2(2, 2)), Color(1.0, 0.95, 0.7))
+        for e in siphoned:
+            if e == null or not is_instance_valid(e) or not e.alive:
+                continue
+            var a: Vector2 = (e.pos as Vector2).round() + Vector2(0, -10) - origin
+            var b := Vector2(0, -8)
+            var segs2: int = clampi(int(a.distance_to(b) / 8.0), 3, 30)
+            var perp2: Vector2 = Vector2(-(b - a).y, (b - a).x).normalized()
+            var pts2 := PackedVector2Array()
+            for i in segs2 + 1:
+                var f2: float = float(i) / float(segs2)
+                pts2.append((a.lerp(b, f2) + perp2 * sin(f2 * 10.0 + anim_t * 5.0) * 2.0).round())
+            c.draw_polyline(pts2, Color(0.6, 0.0, 0.0, 0.9), 3.0, false)
+            c.draw_polyline(pts2, Color(SH_STEM, 0.95), 1.0, false)
+            for k in 3:
+                var bp: Vector2 = pts2[clampi(int(fposmod(anim_t * 1.5 + float(k) * 0.33, 1.0) * float(segs2)), 0, segs2)]
+                c.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(3, 3)), SH_RED if k % 2 == 0 else SH_WHITE)
+        if not truffle.is_empty():
+            var tv: Vector2 = (truffle["pos"] as Vector2) - origin
+            if tv.length() > 70.0:
+                # an arrow orbiting the player, pointing at the truffle; it blinks in the last few seconds
+                var left_t: float = float(truffle["life"]) - float(truffle["t"])
+                if left_t > 3.0 or int(anim_t * 8.0) % 2 == 0:
+                    var td: Vector2 = tv.normalized()
+                    var tc: Vector2 = (Vector2(0, -8) + td * 38.0).round()
+                    var tn := Vector2(-td.y, td.x)
+                    c.draw_colored_polygon(PackedVector2Array([tc + td * 6.0, tc - td * 3.0 + tn * 5.0, tc - td * 3.0 - tn * 5.0]), Color(def.color, 0.95))
+                    c.draw_rect(Rect2(tc - td * 6.0 - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.95, 0.7))
 
     func hud_line() -> String:
         return "BLM %d STK %d" % [blooms.size(), stacks]

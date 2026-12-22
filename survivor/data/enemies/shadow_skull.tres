@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/enemy_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "shadow_skull"
+display_name = "Shadow Skull"
+family = "skeleton"
+max_hp = 540.0
+speed = 54.0
+contact_damage = 20.0
+xp = 50
+radius = 16.0
+sprite = "res://art/enemies/shadow_skull.png"
+frames = 13
+attack_frames = 6
+behavior = "charger"
+height = 0
+is_elite = true
+can_hit_flying = true
+hit_event = "skeleton_hit"
+sprite_scale = 1.35
+spawn_weight = 0
+spawn_start = 450.0
+spawn_end = 9999.0
+elite_every = 150.0
+shoot_interval = 0.0
+shoot_speed = 0.0
+shoot_damage = 0.0

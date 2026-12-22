@@ -1,0 +1,31 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/enemy_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "ghost"
+display_name = "Wailing Ghost"
+family = "skeleton"
+max_hp = 34.0
+speed = 60.0
+contact_damage = 9.0
+xp = 3
+radius = 10.0
+sprite = "res://art/enemies/ghost.png"
+frames = 4
+attack_frames = 0
+behavior = "blink"
+height = 1
+is_elite = false
+can_hit_flying = false
+hit_event = "skeleton_hit"
+sprite_scale = 0.85
+tint = Color(1.3, 1.25, 1.45, 1)
+spawn_weight = 3
+spawn_start = 540.0
+spawn_end = 9999.0
+elite_every = 0.0
+shoot_interval = 0.0
+shoot_speed = 0.0
+shoot_damage = 0.0

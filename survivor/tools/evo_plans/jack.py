@@ -8,7 +8,7 @@ OPTIONS = [
     E('pumpkin_hurl', 'a', 2, 'murder_of_crows', 'Murder of Crows', 'Every 12s six crows dive on your toughest nearby enemies, pecking each in turn and marking it.', 'Crow silhouette mid-dive', every=12.0, crows=6, mult=0.5, mark_time=4.0, taken=1.15),
     E('pumpkin_hurl', 'b', 1, 'rolling_gourd', 'Rolling Gourd', 'The pumpkin lands and rolls on for 2.5s, crushing everything in its path.', 'Pumpkin with motion streaks', roll_time=2.5, roll_speed=140.0, rehit=0.5),
     E('pumpkin_hurl', 'b', 1, 'lantern_lure', 'Lantern Lure', 'The pumpkin lands glowing: enemies within ~220px are drawn toward it for 1.5s, then it detonates.', 'Glowing jack-o-lantern with inward arrows', lure_range=220.0, lure_time=1.5, pull_px=60.0, blast_mult=1.3),
-    E('pumpkin_hurl', 'b', 2, 'colossal_gourd', 'Colossal Gourd', 'Every 5th pumpkin is colossal (0.6s ring tell): x2.5 blast radius and x3 damage.', 'Giant pumpkin casting a huge shadow', every=5, tell=0.6, radius_mult=2.5, dmg_mult=3.0),
+    E('pumpkin_hurl', 'b', 2, 'colossal_gourd', 'Colossal Gourd', 'Every 5th pumpkin is colossal, with a big landing ring: x2 blast radius and x3 damage.', 'Giant pumpkin casting a huge shadow', every=5, tell=0.6, radius_mult=2.0, dmg_mult=3.0),
     E('pumpkin_hurl', 'b', 2, 'rotten_pulp', 'Rotten Pulp', 'Blasts leave a pulp pool for 5s: enemies in it are slowed 40% and take +20% damage.', 'Splattered rotten pumpkin pool', life=5.0, slow=0.6, taken=1.2, radius_mult=1.0),
     # Candy Trail (behavior 'turds', shared with Goose's Turds)  A = Sticky Toffee, B = Hexed Sweets
     E('candy_trail', 'a', 1, 'sugar_rush', 'Sugar Rush', 'Walking over your own candy grants +25% move speed for 2s (refreshes).', 'Candy wrapper with speed lines', speed_bonus=0.25, duration=2.0),
@@ -22,6 +22,6 @@ OPTIONS = [
 ]
 
 CAPS = {
-    'pumpkin_hurl': {'reload_time': {'min': 1.60}, 'shrapnel': {'max': 6}, 'pierce': {'max': 5}, 'radius': {'max': 22.0}},
+    'pumpkin_hurl': {'reload_time': {'min': 1.60}, 'shrapnel': {'max': 6}, 'radius': {'min': 20.0, 'max': 70.0}},
     'candy_trail': {'max_turds': {'max': 6}, 'interval': {'min': 2.0}, 'stun': {'max': 1.5}, 'radius': {'max': 28.0}, 'poison_dps': {'max': 12.0}},
 }

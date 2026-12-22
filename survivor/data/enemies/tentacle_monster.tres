@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/enemy_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "tentacle_monster"
+display_name = "Tentacle Horror"
+family = "dragon"
+max_hp = 700.0
+speed = 42.0
+contact_damage = 26.0
+xp = 70
+radius = 20.0
+sprite = "res://art/enemies/tentacle_monster.png"
+frames = 9
+attack_frames = 0
+behavior = "swarm"
+height = 0
+is_elite = true
+can_hit_flying = true
+hit_event = "dragon_hit"
+sprite_scale = 1.4
+spawn_weight = 0
+spawn_start = 900.0
+spawn_end = 9999.0
+elite_every = 150.0
+shoot_interval = 0.0
+shoot_speed = 0.0
+shoot_damage = 0.0

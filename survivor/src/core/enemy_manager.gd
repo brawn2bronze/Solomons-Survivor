@@ -18,12 +18,20 @@ const BOSS_RING_ENRAGED := 22
 const BOSS_ENRAGE_HP := 0.4          # below this fraction of max hp the boss enrages
 const BOSS_ENRAGE_SPEED := 1.35
 const BOSS_ENRAGE_FIRE := 0.7        # enraged ring cooldown multiplier
+const SEAL_CITADELS_SPAWN := 0.10    # Iron Citadels: spawn rate -10% (on top of Reinforced Walls)
+const SEAL_DECREE_BOSS_DAMAGE := 1.10  # Solomonic Decree: +10% damage to bosses
 const BOSS_TELEGRAPH_T := 0.45       # cosmetic pre-warning window (shoot-timer seconds); never delays a volley
+const RANGED_TELL := 0.45           # ranged enemies with attack_frames play them during the last stretch before a shot
 const BLINK_WAIT_MIN := 2.0         # blink (reserved hunt-blink): stalk seconds before blink
 const BLINK_WAIT_MAX := 3.5
 const BLINK_VANISH_T := 0.12        # invisible + invulnerable window (matches white-out frame)
 const BLINK_RING_MIN := 90.0        # reappear ring around player
 const BLINK_RING_MAX := 160.0
+const SWOOP_HOVER_MIN := 130.0      # swoop (the Witch): backs off when the player is closer than this
+const SWOOP_HOVER_MAX := 215.0      # ... closes in when farther than this, and circles in between
+const SWOOP_WINDUP := 0.5           # telegraphed lean-back before the charge (the sprite flashes)
+const SWOOP_CHARGE_SPEED := 3.8     # charge speed, as a multiple of the enemy's speed
+const SWOOP_OVERSHOOT := 110.0      # the charge aims this far past the player's position when it locks
 const GLITCH_JITTER := 3.0          # glitch goblin: stalk micro-jitter px (RGB-split feel)
 const LAG_SKIP_MIN := 1.2           # glitch goblin: stalk seconds before a lag spike
 const LAG_SKIP_MAX := 2.4
@@ -311,6 +319,8 @@ func spawn(def, pos: Vector2, hp_mult: float = 1.0, dmg_mult: float = 1.0):
 		e.state_t = randf_range(LAG_SKIP_MIN, LAG_SKIP_MAX)
 	elif String(def.behavior) == "blink":
 		e.state_t = randf_range(BLINK_WAIT_MIN, BLINK_WAIT_MAX)
+	elif String(def.behavior) == "swoop":
+		e.state_t = randf_range(1.0, 2.0)
 	e.shoot_t = randf_range(0.6, maxf(0.7, def.shoot_interval))
 	e.laser_t = 0.0
 	e.laser_total = 0.0
@@ -378,7 +388,8 @@ func _tick_director(delta: float) -> void:
 	var rate_m: float = act.spawn_rate_mult if act != null else 1.0
 	var elite_cd: float = act.elite_cooldown if act != null else 60.0
 	var target := clampi(int(16.0 + t * 0.55 + pow(t / 60.0, 1.4) * 9.0), 16, MAX_ALIVE)
-	var seal_mult := maxf(0.2, 1.0 + Meta.get_seal_bonus("reinforced_walls"))
+	var citadels := SEAL_CITADELS_SPAWN if Meta.get_seal_level("iron_citadels") > 0 else 0.0
+	var seal_mult := maxf(0.2, 1.0 + Meta.get_seal_bonus("reinforced_walls") - citadels)
 	_spawn_acc += delta * (5.0 + t * 0.045) * spawn_mult * seal_mult * rate_m
 	while _spawn_acc >= 1.0:
 		_spawn_acc -= 1.0
@@ -392,19 +403,23 @@ func _tick_director(delta: float) -> void:
 		var p: Vector2 = player.global_position + Vector2.from_angle(ang) * randf_range(390.0, 430.0)
 		spawn(def, p, (1.0 + t / 240.0) * hp_m, (1.0 + t / 600.0) * dmg_m)
 	# elites: none before 180s; an act cooldown gates how often they may spawn.
-	if t >= 180.0:
+	if t >= 180.0 and t - _last_elite_time >= elite_cd:
+		# The most overdue elite def goes first. (List order used to win every tie, so with the cooldown gate the
+		# defs at the end of the list almost never got a slot once an act had several elite types.)
+		var due = null
 		for def in _elite_defs:
-			if t >= float(_elite_next[def.id]):
-				if t - _last_elite_time < elite_cd:
-					continue    # leave _elite_next untouched so it fires when allowed
-				_last_elite_time = t
-				_elite_next[def.id] = t + def.elite_every
-				var ang2 := randf() * TAU
-				var e = spawn(def, player.global_position + Vector2.from_angle(ang2) * 420.0, (1.0 + t / 200.0) * hp_m, (1.0 + t / 500.0) * dmg_m)
-				if e != null:
-					Audio.sfx("elite_enemy_spawn", -2.0, 1.0, 0.0)
-					world.announce("%s approaches" % def.display_name.to_upper(), def.height == 1)
-					Game.shake(4.0)
+			if t >= float(_elite_next[def.id]) and (due == null or float(_elite_next[def.id]) < float(_elite_next[due.id])):
+				due = def
+		if due != null:
+			_last_elite_time = t
+			# later acts shorten the gap between a def's elites (act cooldown 60/45/30 s -> x1.0/0.75/0.5)
+			_elite_next[due.id] = t + due.elite_every * clampf(elite_cd / 60.0, 0.4, 1.0)
+			var ang2 := randf() * TAU
+			var e = spawn(due, player.global_position + Vector2.from_angle(ang2) * 420.0, (1.0 + t / 200.0) * hp_m, (1.0 + t / 500.0) * dmg_m)
+			if e != null:
+				Audio.sfx("elite_enemy_spawn", -2.0, 1.0, 0.0)
+				world.announce("%s approaches" % due.display_name.to_upper(), due.height == 1)
+				Game.shake(4.0)
 	# the current act's unique boss only (sealed/missing defs like Lucifer are skipped).
 	# On spawn the clock + director freeze via acts.hold_for_boss until the next act.
 	# PRE-BATTLE HOOK: future boss intro dialogue pauses the director here before the spawn.
@@ -426,7 +441,7 @@ func _tick_director(delta: float) -> void:
 		var bat = DB.enemies.get("bat")
 		if bat != null and t >= bat.spawn_start:
 			if allowed_ids.is_empty() or allowed_ids.has("bat"):
-				_spawn_ring(bat, 26, t)
+				_spawn_ring(bat, 26 + 10 * (int(act.index) if act != null else 0), t)    # bigger swarms in later acts
 				world.announce("SWARM!", true)
 
 
@@ -559,6 +574,8 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 				move = Vector2.ZERO
 			"blink":
 				move = _blink(e, delta, dir, dist)
+			"swoop":
+				move = _swoop(e, delta, dir, dist)
 			"ranged":
 				move = _ranged(e, delta, dir, dist)
 			"laser":
@@ -596,11 +613,6 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 			if e.anim_t >= 1.0:
 				e.anim_t = 0.0
 				sp.frame = randi() % maxi(d.frames, 1)
-	elif String(d.behavior) == "blink":
-		e.anim_t += delta * 12.0 * clampf(e.slow, 0.3, 1.0)
-		if e.anim_t >= 1.0:
-			e.anim_t = 0.0
-			sp.frame = randi() % maxi(d.frames, 1)
 	elif String(d.behavior) == "laser":
 		var idle_frames: int = maxi(d.frames - 4, 1)
 		if e.laser_t > 0.0:
@@ -610,11 +622,22 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 		else:
 			e.anim_t += delta * 8.0 * clampf(e.slow, 0.3, 1.0)
 			sp.frame = int(e.anim_t) % idle_frames
+	elif d.attack_frames > 0 and (String(d.behavior) == "charger" or String(d.behavior) == "ranged"):
+		var walk_frames: int = maxi(d.frames - d.attack_frames, 1)
+		var tell: float = _attack_tell(e, d)
+		if tell >= 0.0:
+			sp.frame = walk_frames + mini(d.attack_frames - 1, int(tell * float(d.attack_frames)))
+		else:
+			e.anim_t += delta * 8.0 * clampf(e.slow, 0.3, 1.0)
+			sp.frame = int(e.anim_t) % walk_frames
 	else:
-		e.anim_t += delta * 8.0 * clampf(e.slow, 0.3, 1.0)
+		var flutter: float = 14.0 if String(d.behavior) == "swoop" and e.state == 2 else 8.0   # the broom beats faster mid-charge
+		e.anim_t += delta * flutter * clampf(e.slow, 0.3, 1.0)
 		sp.frame = int(e.anim_t) % d.frames
 	if absf(e.vel.x) > 4.0:
 		sp.flip_h = e.vel.x > 0.0
+	if String(d.behavior) == "swoop" and e.state == 1:
+		sp.flip_h = dir.x > 0.0   # the wind-up leans away, but she faces the player (the art faces left)
 	if e.flash > 0.0:
 		sp.material = flash_material()
 	elif sp.material != null:
@@ -638,6 +661,21 @@ func _update_enemy(e: E, delta: float, pp: Vector2) -> void:
 func _resting_tint(e: E) -> Color:
 	var base := Color(1.0, 0.82, 0.82) if e.is_elite else Color.WHITE
 	return base * e.def.tint * _act_tint
+
+
+## Progress 0..1 through the attack animation of a strip with trailing attack frames (EnemyDef.attack_frames),
+## or -1 when the enemy is just walking. charger: the 0.45s wind-up plus the 0.4s dash. ranged: the last
+## RANGED_TELL seconds of the shot timer. Reads the state the movement arms already keep; changes no timing.
+func _attack_tell(e: E, d: EnemyDef) -> float:
+	if String(d.behavior) == "charger":
+		if e.state == 1:
+			return clampf((0.45 - e.state_t) / 0.85, 0.0, 0.99)
+		if e.state == 2:
+			return clampf((0.85 - e.state_t) / 0.85, 0.0, 0.99)
+		return -1.0
+	if e.shoot_t > 0.0 and e.shoot_t < RANGED_TELL:
+		return clampf(1.0 - e.shoot_t / RANGED_TELL, 0.0, 0.99)
+	return -1.0
 
 
 func _charger(e: E, delta: float, dir: Vector2, dist: float) -> Vector2:
@@ -665,9 +703,47 @@ func _charger(e: E, delta: float, dir: Vector2, dist: float) -> Vector2:
 			return e.dash_dir * e.speed * 3.4
 
 
-## Blink (reserved hunt-blink, no def uses it yet - future elite): swarm-wobble stalk
-## with micro-jitter, then a vanish into a hunt-blink reappear on a ring around the
-## player. Vanish is invisible + invulnerable + non-contact.
+## Swoop (the Witch): a flying hit-and-run. She hovers on a ring around the player (backs off when too close, closes in
+## when too far, otherwise circles; the circling side flips after every charge), then leans back through a flashing
+## wind-up, locks the player's position and charges through it, overshooting. Contact damage is the usual contact hit.
+##   state 0 = hover (state_t counts down to the next attack), 1 = wind-up, 2 = charge. e.phase picks the circling side.
+func _swoop(e: E, delta: float, dir: Vector2, dist: float) -> Vector2:
+	match e.state:
+		0:
+			e.state_t -= delta
+			if e.state_t <= 0.0 and dist < SWOOP_HOVER_MAX + 45.0:
+				e.state = 1
+				e.state_t = SWOOP_WINDUP
+				e.dash_dir = dir
+				return Vector2.ZERO
+			var side: float = 1.0 if sin(e.phase) >= 0.0 else -1.0
+			if dist > SWOOP_HOVER_MAX:
+				return dir * e.speed
+			if dist < SWOOP_HOVER_MIN:
+				return (-dir + dir.orthogonal() * side * 0.5).normalized() * e.speed * 1.1
+			return dir.orthogonal() * side * e.speed * 0.6
+		1:
+			e.state_t -= delta
+			e.dash_dir = dir
+			e.flash = maxf(e.flash, 0.03) if int(e.state_t * 20.0) % 2 == 0 else e.flash
+			if e.state_t <= 0.0:
+				e.state = 2
+				e.state_t = clampf((dist + SWOOP_OVERSHOOT) / (e.speed * SWOOP_CHARGE_SPEED), 0.35, 0.8)
+			return -dir * e.speed * 0.4   # lean back, like drawing a sling
+		_:
+			e.state_t -= delta
+			if (e.uid + _frame) % 2 == 0:
+				world.fx.emit(e.pos + Vector2(0, -9), Vector2.ZERO, 0.3, 3.0, Color(0.62, 0.25, 0.9), 1, 1.0)
+			if e.state_t <= 0.0:
+				e.state = 0
+				e.state_t = randf_range(1.6, 2.6)
+				e.phase += PI
+			return e.dash_dir * e.speed * SWOOP_CHARGE_SPEED
+
+
+## Blink (the Ghost): swarm-wobble stalk with micro-jitter, then a vanish into a
+## hunt-blink reappear on a ring around the player. Vanish is invisible + invulnerable
+## + non-contact. The sprite plays its normal looping strip between blinks.
 func _blink(e: E, delta: float, dir: Vector2, _dist: float) -> Vector2:
 	match e.state:
 		1:
@@ -1193,6 +1269,30 @@ func query_arc(center: Vector2, dir: Vector2, r: float, arc_rad: float) -> Array
 	return out
 
 
+## Every live enemy touched by a beam from `from` to `to` that is `width` px wide (full width, not half).
+## An enemy counts when its body (radius) overlaps the band. Used by Lightning Lance.
+func query_segment(from: Vector2, to: Vector2, width: float) -> Array[E]:
+	var out: Array[E] = []
+	var half := width * 0.5
+	var x0 := floori((minf(from.x, to.x) - half - 24.0) / CELL)
+	var x1 := floori((maxf(from.x, to.x) + half + 24.0) / CELL)
+	var y0 := floori((minf(from.y, to.y) - half - 24.0) / CELL)
+	var y1 := floori((maxf(from.y, to.y) + half + 24.0) / CELL)
+	for gx in range(x0, x1 + 1):
+		for gy in range(y0, y1 + 1):
+			var b = _grid.get(_key(gx, gy))
+			if b == null:
+				continue
+			for e in b:
+				if not e.alive:
+					continue
+				var closest: Vector2 = Geometry2D.get_closest_point_to_segment(e.pos, from, to)
+				var rr: float = half + e.radius
+				if e.pos.distance_squared_to(closest) <= rr * rr:
+					out.append(e)
+	return out
+
+
 func nearest(center: Vector2, max_r: float, exclude: Dictionary = {}) -> E:
 	var best: E = null
 	var best_d := max_r * max_r
@@ -1242,10 +1342,14 @@ func damage(e: E, amount: float, knock_dir: Vector2 = Vector2.ZERO, knock_force:
 			amount *= float(wm.get("taken", 1.25))
 	if not is_dummy and e.marks.has("vulnerable"):
 		amount *= float((e.marks["vulnerable"] as Dictionary).get("taken", 1.25))
+	if not is_dummy and e.marks.has("dissolved"):   # Fun-Guy's Digestive Enzymes; its own key so it stacks with a Vulnerable mark
+		amount *= float((e.marks["dissolved"] as Dictionary).get("taken", 1.25))
 	if not is_dummy and src == "" and e.marks.has("killing_light"):
 		amount *= float((e.marks["killing_light"] as Dictionary).get("mult", 2.0))
 		e.stun = 0.0
 		e.marks.erase("killing_light")
+	if not is_dummy and float(e.def.boss_time) > 0.0 and Meta.get_seal_level("solomonic_decree") > 0:
+		amount *= SEAL_DECREE_BOSS_DAMAGE
 	if not is_dummy:
 		e.hp -= amount
 		_maybe_execute(e)

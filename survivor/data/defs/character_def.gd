@@ -13,6 +13,12 @@ extends Resource
 ## Harpy (frames=8) appends 6-7 fly loop used whenever `flying` is true.
 @export var frames: int = 6
 @export var frame_size: int = 64
+## Optional smoother ground animation: lists of cell indices to loop (empty = the standard layout above: idle 0-1, run 2-5).
+## Extra in-between cells simply live after the standard ones, so menus/portraits keep reading cells 0-5.
+@export var idle_cycle: Array = []
+@export var run_cycle: Array = []
+@export var idle_fps: float = 2.5
+@export var run_fps: float = 11.0
 @export var weapon_id: String = ""
 @export var passive_id: String = ""
 ## keys: max_hp, move_speed, damage, defense, regen, area, cooldown, pickup_radius, luck

@@ -51,9 +51,48 @@ class Pr:
     var catch_radius := 0.0       # the player can catch it within this radius
     var catch_cb := Callable()
     var caught := false
+    var seek_turn := 0.0          # rad/s the velocity may turn toward the nearest enemy (0 = flies straight)
+    var seek_range := 0.0
+
+## A lobbed shot (Jack's pumpkin): flies a parabola over the ground, cannot touch anything on the way, and calls land_cb
+## the moment it comes down. Drawn by LobLayer (normal blend): ground shadow, landing ring, then the raised, spinning sprite.
+class Lob:
+    var from := Vector2.ZERO
+    var to := Vector2.ZERO
+    var t := 0.0
+    var flight := 0.75
+    var peak := 64.0                # arc height in px at the top of the throw
+    var radius := 50.0              # blast radius shown by the landing ring
+    var scale := 1.0                # sprite scale (Colossal Gourd throws draw it bigger)
+    var tex: Texture2D
+    var color := Color(1.0, 0.55, 0.2)
+    var spin := 9.0                 # radians per second, drawn in 45 degree steps to stay crisp
+    var glow := 0.0                 # 0..1 lantern glow around the sprite (lit-face pumpkins)
+    var tell := false               # draw the landing ring heavier (colossal / mystery throws)
+    var land_cb := Callable()
+    var data: Dictionary = {}       # the weapon's own bookkeeping, handed back to land_cb
+
+    func u() -> float:
+        return clampf(t / maxf(flight, 0.01), 0.0, 1.0)
+
+    func ground() -> Vector2:
+        return from.lerp(to, u())
+
+    func height() -> float:
+        var k := u()
+        return peak * 4.0 * k * (1.0 - k)
+
+class LobLayer extends Node2D:
+    var mgr
+
+    func _draw() -> void:
+        if mgr != null:
+            mgr.draw_lobs(self)
 
 var world
 var live: Array[Pr] = []
+var lobs: Array = []
+var _lob_layer: LobLayer
 var _skull_tex: Texture2D
 var _shuriken_tex: Texture2D
 var _free: Array[Pr] = []
@@ -65,6 +104,10 @@ func setup(world_ref) -> void:
     var m := CanvasItemMaterial.new()
     m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
     material = m
+    _lob_layer = LobLayer.new()
+    _lob_layer.mgr = self
+    _lob_layer.z_index = 1                      # relative to the manager, so it sits just over the additive glow
+    add_child(_lob_layer)
     _skull_tex = DB.texture("res://art/fx/skull_projectile.png")
     _shuriken_tex = DB.texture("res://art/weapons/shuriken.png")
     for i in MAX:
@@ -107,6 +150,8 @@ func _take():
     p.catch_radius = 0.0
     p.catch_cb = Callable()
     p.caught = false
+    p.seek_turn = 0.0
+    p.seek_range = 0.0
     p.skin = {}
     p.w = 0.0
     p.spin = randf() * TAU
@@ -142,6 +187,8 @@ func fire(kind: int, pos: Vector2, dir: Vector2, speed: float, dmg: float, radiu
     p.ricochet_left = int(opts.get("ricochet_bounces", 1))
     p.burst_r = float(opts.get("burst_r", 0.0))
     p.burst_dmg = float(opts.get("burst_dmg", 0.0))
+    p.seek_turn = float(opts.get("seek_turn", 0.0))
+    p.seek_range = float(opts.get("seek_range", 0.0))
     var cb_hit = opts.get("hit_cb", null)
     if cb_hit is Callable:
         p.hit_cb = cb_hit
@@ -285,16 +332,84 @@ func intercept(center: Vector2, radius: float, mode: String = "destroy", dir: Ve
     return n
 
 
+## Start a lobbed throw from `from` to `to`. Returns the Lob so the caller can fill in data / glow / tell; land_cb(lob) fires on landing.
+func launch_lob(from: Vector2, to: Vector2, flight: float, peak: float, radius: float, tex: Texture2D, land_cb: Callable) -> Lob:
+    var l := Lob.new()
+    l.from = from
+    l.to = to
+    l.flight = maxf(0.2, flight)
+    l.peak = peak
+    l.radius = radius
+    l.tex = tex
+    l.land_cb = land_cb
+    lobs.append(l)
+    return l
+
+
+func _step_lobs(delta: float) -> void:
+    var i := lobs.size() - 1
+    while i >= 0:
+        var l: Lob = lobs[i]
+        l.t += delta
+        if l.t >= l.flight:
+            lobs.remove_at(i)
+            if l.land_cb.is_valid():
+                l.land_cb.call(l)
+        i -= 1
+    _lob_layer.queue_redraw()
+
+
+func draw_lobs(cv: Node2D) -> void:
+    for l in lobs:
+        var k: float = l.u()
+        var h: float = l.height()
+        var g: Vector2 = l.ground()
+        var c: Color = l.color
+        var heavy: float = 1.6 if l.tell else 1.0
+        # landing zone: faint fill that firms up as the pumpkin comes down, a steady rim, and a closing ring as the timer
+        cv.draw_circle(l.to, l.radius, Color(c.r, c.g, c.b, (0.05 + 0.10 * k) * heavy))
+        cv.draw_arc(l.to, l.radius, 0.0, TAU, 48, Color(c.r, c.g, c.b, 0.45 + 0.4 * k), 1.5 * heavy)
+        cv.draw_arc(l.to, l.radius * (1.0 - k * 0.92), 0.0, TAU, 40, Color(1.0, 0.9, 0.6, 0.55), 1.0)
+        # shadow under the pumpkin: grows and darkens as it drops
+        var sw: float = (7.0 + 4.0 * (1.0 - h / maxf(l.peak, 1.0))) * l.scale
+        cv.draw_set_transform(g.round(), 0.0, Vector2(1.0, 0.45))
+        cv.draw_circle(Vector2.ZERO, sw, Color(0, 0, 0, 0.35))
+        cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        # the pumpkin itself, raised by the arc height
+        var at: Vector2 = (g + Vector2(0.0, -h - 6.0 * l.scale)).round()
+        if l.glow > 0.0:
+            var fl: float = 0.75 + 0.25 * sin(l.t * 30.0)
+            cv.draw_circle(at, 15.0 * l.scale, Color(1.0, 0.72, 0.18, 0.18 * l.glow * fl))
+            cv.draw_circle(at, 9.0 * l.scale, Color(1.0, 0.85, 0.3, 0.22 * l.glow * fl))
+        var step: float = PI / 4.0
+        var ang: float = roundf(l.t * l.spin / step) * step
+        if l.tex != null:
+            var sz: Vector2 = l.tex.get_size() * l.scale
+            cv.draw_set_transform(at, ang, Vector2.ONE)
+            cv.draw_texture_rect(l.tex, Rect2(-sz * 0.5, sz), false)
+            cv.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        else:
+            cv.draw_circle(at, 8.0 * l.scale, c)
+
+
 func _process(delta: float) -> void:
     if world == null or not world.sim_running:
         return
     delta = minf(delta, 1.0 / 30.0)
     var now: float = world.run_time
+    if not lobs.is_empty():
+        _step_lobs(delta)
     var i := live.size() - 1
     while i >= 0:
         var p: Pr = live[i]
         p.age += delta
         p.life -= delta
+        if p.seek_turn > 0.0:
+            var stg: EnemyManager.E = world.enemies.nearest(p.pos, p.seek_range, p.hit)
+            if stg != null:
+                var sd: float = angle_difference(p.vel.angle(), (stg.pos - p.pos).angle())
+                var lim: float = p.seek_turn * delta
+                p.vel = p.vel.rotated(clampf(sd, -lim, lim))
         p.pos += p.vel * delta
         p.dist += p.vel.length() * delta
         if p.grow != 0.0:
@@ -359,6 +474,7 @@ func _splash(p: Pr) -> void:
         dmg *= clampf(1.0 - d / p.splash_r, 0.25, 1.0)
     world.player.take_damage(dmg, p.air, "Splash", p.pos)
     world.fx.ring(p.pos, 4.0, p.splash_r, 0.25, p.color, 3.0)
+    world.fx.explosion(p.pos, p.splash_r)
     world.fx.hit_sparks(p.pos, p.vel, p.color, 10)
 
 
@@ -440,6 +556,7 @@ func _ricochet(p: Pr, from_e: EnemyManager.E) -> void:
 ## Friendly burst on hit (dead_mans_hand Ace): small AoE that skips the direct target.
 func _burst(p: Pr, center: Vector2, skip_uid: int) -> void:
     world.fx.ring(center, 6.0, p.burst_r, 0.22, p.color, 3.0)
+    world.fx.explosion(center, p.burst_r)
     world.fx.hit_sparks(center, Vector2.UP, p.color, 10)
     Game.shake(1.2)
     for e2 in world.enemies.query_circle(center, p.burst_r):

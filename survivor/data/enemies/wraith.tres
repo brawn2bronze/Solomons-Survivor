@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/defs/enemy_def.gd" id="1_s"]
+
+[resource]
+script = ExtResource("1_s")
+id = "wraith"
+display_name = "Cinder Wraith"
+family = "skeleton"
+max_hp = 72.0
+speed = 46.0
+contact_damage = 8.0
+xp = 5
+radius = 11.0
+sprite = "res://art/enemies/wraith.png"
+frames = 8
+attack_frames = 3
+behavior = "ranged"
+height = 0
+is_elite = false
+can_hit_flying = false
+hit_event = "skeleton_hit"
+sprite_scale = 1.0
+spawn_weight = 2
+spawn_start = 720.0
+spawn_end = 9999.0
+elite_every = 0.0
+shoot_interval = 3.2
+shoot_speed = 150.0
+shoot_damage = 11.0

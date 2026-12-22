@@ -6,6 +6,7 @@ static func make(key: String) -> Ability:
     match key:
         "revolver": return Revolver.new()
         "cannon": return Cannon.new()
+        "pumpkin_lob": return PumpkinLob.new()
         "melee_swipe": return MeleeSwipe.new()
         "melee_bite": return MeleeBite.new()
         "chain_lightning": return ChainLightning.new()
@@ -406,7 +407,7 @@ class Cannon extends Ability:
         var spot := EvoPrims.densest_cluster(world(), player.global_position, float(p["range"]), 70.0, [player.global_position])
         var delay := float(evo_param("bombard", "delay", 0.7))
         var blast := _blast_radius()
-        var amount := dmg()
+        var amount := dmg() * float(evo_param("bombard", "mult", 1.6))
         world().fx.ring(spot, blast * 0.15, blast, delay, Color(col.r, col.g, col.b, 0.85), 3.0)
         world().fx.wedge(player.global_position, dir.angle(), deg_to_rad(28.0), float(p["range"]), delay, Color(col.r, col.g, col.b, 0.35))
         after(delay, func() -> void: _mortar_hit(spot, blast, amount))
@@ -416,6 +417,7 @@ class Cannon extends Ability:
 
     func _mortar_hit(pos: Vector2, blast: float, amount: float) -> void:
         world().fx.ring(pos, 8.0, blast, 0.3, Color(1.0, 0.55, 0.2), 4.0)
+        world().fx.explosion(pos, blast)
         world().fx.hit_sparks(pos, Vector2.UP, Color(1.0, 0.6, 0.25), 12)
         Game.shake(3.0)
         for e in world().enemies.query_circle(pos, blast):
@@ -498,6 +500,7 @@ class Cannon extends Ability:
         var amount := dmg() * float(evo_param("primed_powder", "mult", 0.6))
         var col := Color(1.0, 0.7, 0.3)
         world().fx.ring(pos, 6.0, radius, 0.28, col, 3.0)
+        world().fx.explosion(pos, radius)
         world().fx.hit_sparks(pos, Vector2.UP, col, 10)
         Game.shake(2.2)
         var max_gen := int(evo_param("primed_powder", "generations", 1))
@@ -1608,9 +1611,14 @@ class ChainLightning extends Ability:
         var to := from + dir * length
         var col := Color(0.7, 0.9, 1.0)
         world().fx.bolt(WeaponBehaviors.jagged(from, to, 10, 12.0), col, 0.22)
-        for e in world().enemies.query_segment(from, to, width):
-            world().enemies.damage(e, dmg() * 0.9, Vector2.ZERO, 0.0, col)
+        var hits: Array = world().enemies.query_segment(from, to, width)
+        hits.sort_custom(func(a: EnemyManager.E, b: EnemyManager.E) -> bool: return a.pos.distance_squared_to(from) < b.pos.distance_squared_to(from))
+        var falloff := float(evo_param("lightning_lance", "falloff", 0.85))
+        var k := 1.0
+        for e in hits:
+            world().enemies.damage(e, dmg() * 0.9 * k, Vector2.ZERO, 0.0, col)
             world().enemies.stun(e, 0.3)
+            k = maxf(0.3, k * falloff)    # each enemy the beam passes takes less, down to 30%
         world().add_decal({"kind": "lightning_scar", "pos": to, "t": 0.0, "life": 0.6, "r": 18.0, "dead": false})
 
     func _capacitor_fire() -> void:
@@ -2302,19 +2310,12 @@ class PickupBlast extends Ability:
     const CLUSTER_RADIUS := 0.55     # aftershock radius vs the main blast
     const CLUSTER_DAMAGE := 0.5      # aftershock damage vs the main blast
     var blast_t := 0.0
-    var blasts: Array = []
     var pending: Array = []
 
     func on_ready() -> void:
         blast_t = float(p["cooldown"]) * 0.5
 
     func update(delta: float) -> void:
-        for i in range(blasts.size() - 1, -1, -1):
-            var b: Dictionary = blasts[i]
-            b["t"] = float(b["t"]) + delta
-            if float(b["t"]) >= float(b["life"]):
-                b["dead"] = true
-                blasts.remove_at(i)
         for i in range(pending.size() - 1, -1, -1):                   # Cluster Charges aftershocks
             var pb: Dictionary = pending[i]
             pb["t"] = float(pb["t"]) - delta
@@ -2352,11 +2353,7 @@ class PickupBlast extends Ability:
         for i in (6 if mini else 14):
             world().fx.emit(at + Vector2.from_angle(randf() * TAU) * randf_range(0.0, r * 0.5), Vector2.from_angle(randf() * TAU) * randf_range(60.0, 240.0), randf_range(0.25, 0.5), randf_range(1.5, 3.0), col, 0, 4.0, 60.0, false)
         world().fx.strike(at, 0.35 if mini else 0.7)
-        var bsize: float = clampf(r * 0.75, 40.0 if mini else 64.0, 128.0)
-        var btex: String = "res://art/weapons/dynamite.png" if def.id == "pickup_dynamite" else "res://art/weapons/keg.png"
-        var bd := {"kind": "blast", "pos": at, "t": 0.0, "dead": false, "tex": btex, "size": bsize, "life": 0.35}
-        blasts.append(bd)
-        world().add_decal(bd)
+        world().fx.explosion(at, r)
         Audio.sfx(def.audio_event, -9.0 if mini else -3.0, 1.0 if mini else 0.7)
         if mini:
             return
@@ -2514,6 +2511,12 @@ class MyceliumNet extends Ability:
     const SPORE_RANGE_PAD := 60.0
     const SPORE_HIT_R := 8.0
     const INFECT_TICK := 0.5
+    # Palette sampled from the node mushroom (art/fx/hyphal_node.png); ground_layer.gd keeps the same values for the node decal.
+    const SH_RED := Color(0.9, 0.0, 0.0)
+    const SH_CAP_HI := Color(0.93, 0.22, 0.22)
+    const SH_WHITE := Color(1.0, 1.0, 1.0)
+    const SH_STEM := Color(0.851, 0.878, 0.584)
+    const SH_STEM_DARK := Color(0.569, 0.588, 0.408)
 
     var anim_t := 0.0
     var nodes: Array = []
@@ -2522,6 +2525,17 @@ class MyceliumNet extends Ability:
     var infected: Dictionary = {}
     var bursts: Array = []
     var gate: Dictionary = {}
+    # ---- evolution state (the evolutions are written inline, see has_evo) ----
+    var cord_gate: Dictionary = {}   # mother_cords: per-enemy hit gate
+    var pulse_t := 0.0               # quorum_pulse countdown
+    var pulse_fx := 0.0              # quorum_pulse: how long the linking outline stays lit
+    var ring_charge := 0.0           # fairy_ring charge in seconds
+    var ring_fx: Dictionary = {}     # fairy_ring eruption: {poly, center, t}
+    var hub_acc := 0.0               # mother_hub regen accumulator
+    var clouds: Array = []           # puffball_burst: {pos, t, life, tick, r}
+    var trails: Array = []           # spore_trail: {pos, t, life, tick}
+    var relays: Array = []           # nutrient_relay beams: {to, t}
+    var strikes: Array = []          # cordyceps lunges: {a, b, t}
 
     func on_ready() -> void:
         t = float(p["cooldown"]) * 0.5
@@ -2546,21 +2560,53 @@ class MyceliumNet extends Ability:
         _step_spores(delta)
         _step_infection(delta)
         _resolve_bursts(area)
+        if not evo_ids.is_empty():
+            _step_evos(delta, area)
         if gate.size() > 256:
             for k in gate.keys():
                 if float(gate[k]) < anim_t:
                     gate.erase(k)
+        if cord_gate.size() > 256:
+            for k in cord_gate.keys():
+                if float(cord_gate[k]) < anim_t:
+                    cord_gate.erase(k)
 
-    func _spawn_node(pos: Vector2, area: float) -> void:
-        nodes.append({"pos": pos, "age": 0.0, "volley": float(p["launch_interval"]), "dead": false, "t": 0.0, "r": float(p["node_radius"]) * area, "life": float(p["node_life"])})
-        var d: Dictionary = {"kind": "node", "pos": pos, "t": 0.0, "dead": false, "r": float(p["node_radius"]) * area, "life": float(p["node_life"])}
+    func _node_life() -> float:
+        var l: float = float(p["node_life"])
+        if has_evo("mother_hub"):
+            l *= float(evo_param("mother_hub", "life_mult", 1.5))
+        return l
+
+    func _regular_count() -> int:
+        var c := 0
+        for n in nodes:
+            if not bool(n.get("extra", false)):
+                c += 1
+        return c
+
+    func _spawn_node(pos: Vector2, area: float, extra: bool = false) -> void:
+        var life: float = _node_life()
+        if extra:
+            life = float(evo_param("fruiting_bodies", "life", 5.0))
+        nodes.append({"pos": pos, "age": 0.0, "volley": float(p["launch_interval"]), "dead": false, "t": 0.0, "r": float(p["node_radius"]) * area, "life": life, "extra": extra, "pulse_cd": 0.0})
+        var d: Dictionary = {"kind": "node", "pos": pos, "t": 0.0, "dead": false, "r": float(p["node_radius"]) * area, "life": life}
         nodes[nodes.size() - 1]["decal"] = d
         world().add_decal(d)
-        while nodes.size() > int(round(float(p["max_nodes"]))):
-            _expire_node(0, area)
+        while _regular_count() > int(round(float(p["max_nodes"]))):
+            for i in nodes.size():
+                if not bool(nodes[i].get("extra", false)):
+                    _expire_node(i, area)
+                    break
+        if extra:
+            # a fruiting body: it sprouts from the corpse for free, with a puff of spores and no blast
+            world().fx.ring(pos, 4.0, float(p["node_radius"]) * area * 0.7, 0.3, SH_CAP_HI, 2.0)
+            for k in 8:
+                world().fx.emit(pos + Vector2(0, -4), Vector2.from_angle(TAU * float(k) / 8.0) * 34.0 + Vector2(0, -18), 0.5, 3.0, SH_WHITE if k % 2 == 0 else SH_RED, 1, 2.0)
+            Audio.sfx(def.audio_event, -8.0, 1.5)
+            return
         _blast(pos, float(p["node_radius"]) * area, float(p["pop_dmg"]) * player.stat("damage"), true)
         world().fx.attack_flourish(player.global_position, pos - player.global_position)
-        world().fx.ring(pos, 4.0, float(p["node_radius"]) * area, 0.3, def.color, 3.0)
+        world().fx.ring(pos, 4.0, float(p["node_radius"]) * area, 0.3, SH_STEM, 3.0)
         Audio.sfx(def.audio_event, -6.0)
         Game.shake(1.0)
 
@@ -2571,7 +2617,7 @@ class MyceliumNet extends Ability:
         if float(p["expire_burst_dmg"]) > 0.0:
             var pos: Vector2 = n["pos"]
             _blast(pos, float(p["expire_burst_radius"]) * area, float(p["expire_burst_dmg"]) * player.stat("damage"), false)
-            world().fx.ring(pos, 4.0, float(p["expire_burst_radius"]) * area, 0.35, Color(0.9, 1.0, 0.6), 3.0)
+            world().fx.ring(pos, 4.0, float(p["expire_burst_radius"]) * area, 0.35, SH_CAP_HI, 3.0)
             Audio.sfx(def.audio_event, -8.0, 1.4)
 
     func _step_nodes(delta: float, area: float) -> void:
@@ -2579,7 +2625,8 @@ class MyceliumNet extends Ability:
             var n: Dictionary = nodes[i]
             n["age"] = float(n["age"]) + delta
             n["t"] = float(n["t"]) + delta
-            if float(n["age"]) >= float(p["node_life"]):
+            (n["decal"] as Dictionary)["t"] = n["t"]   # the ground decal reads its own t for the pop-in, pulse and end-of-life fade
+            if float(n["age"]) >= float(n["life"]):
                 _expire_node(i, area)
             elif float(p.get("ballistic", 0.0)) > 0.5:
                 n["volley"] = float(n["volley"]) - delta
@@ -2658,6 +2705,8 @@ class MyceliumNet extends Ability:
                     world().enemies.damage(e, float(p["spore_dmg"]) * player.stat("damage"), s["vel"].normalized(), 20.0, def.color)
                     _infect(e)
                     world().fx.emit(e.pos + Vector2(0, -6), Vector2(0, -30.0), 0.25, 3.0, def.color, 1, 2.0)
+                    if has_evo("puffball_burst"):
+                        _puff(e.pos)
                     done = true
                     break
             if done:
@@ -2683,14 +2732,28 @@ class MyceliumNet extends Ability:
             if stale or not e.alive:
                 if not stale and float(p["burst_dmg"]) > 0.0:
                     bursts.append({"pos": r["last_pos"], "dmg": float(r["burst"]), "radius": float(r["burst_r"])})
+                if not stale and has_evo("fruiting_bodies"):
+                    var extras := 0
+                    for n in nodes:
+                        if bool(n.get("extra", false)):
+                            extras += 1
+                    if extras < int(round(float(evo_param("fruiting_bodies", "max_extra", 2.0)))):
+                        _spawn_node(r["last_pos"], player.stat("area"), true)
                 infected.erase(id)
                 continue
+            if has_evo("spore_trail"):
+                r["trail_d"] = float(r.get("trail_d", 0.0)) + e.pos.distance_to(r["last_pos"])
+                if float(r["trail_d"]) >= float(evo_param("spore_trail", "spacing", 24.0)):
+                    r["trail_d"] = 0.0
+                    _add_trail(e.pos)
             r["last_pos"] = e.pos
             r["left"] = float(r["left"]) - delta
             r["tick"] = float(r["tick"]) - delta
+            var turned: bool = has_evo("cordyceps") and _cordyceps_step(e, r, delta)
             if float(r["tick"]) <= 0.0:
                 r["tick"] = float(r["tick"]) + INFECT_TICK
-                world().enemies.damage(e, float(r["dps"]) * INFECT_TICK, Vector2.ZERO, 0.0, def.color)
+                if not turned:   # a host the fungus is steering takes no rot damage until it lets go
+                    world().enemies.damage(e, float(r["dps"]) * INFECT_TICK, Vector2.ZERO, 0.0, def.color)
                 if e.alive:
                     world().enemies.infect(e, 0.6)
             if float(r["left"]) <= 0.0:
@@ -2703,7 +2766,7 @@ class MyceliumNet extends Ability:
         bursts.clear()
         for b in queue:
             var hit: Array = _blast(b["pos"], float(b["radius"]) * area, float(b["dmg"]), false)
-            world().fx.ring(b["pos"], 4.0, float(b["radius"]) * area, 0.35, Color(0.9, 1.0, 0.6), 4.0)
+            world().fx.ring(b["pos"], 4.0, float(b["radius"]) * area, 0.35, SH_CAP_HI, 4.0)
             Audio.sfx(def.audio_event, -8.0, 1.2)
             var n := 0
             for e in hit:
@@ -2712,6 +2775,198 @@ class MyceliumNet extends Ability:
                 if e.alive and float(e.infect_t) <= 0.0:
                     _infect(e)
                     n += 1
+
+    # ------------------------------------------------------------------------------ evolutions
+    func _step_evos(delta: float, area: float) -> void:
+        if has_evo("mother_cords") and not nodes.is_empty():
+            _cord_hits(area)
+        if has_evo("quorum_pulse") and nodes.size() >= int(round(float(evo_param("quorum_pulse", "min_nodes", 3.0)))):
+            pulse_t -= delta
+            if pulse_t <= 0.0:
+                pulse_t = float(evo_param("quorum_pulse", "interval", 2.0))
+                _quorum_pulse(area)
+        pulse_fx = maxf(0.0, pulse_fx - delta)
+        if has_evo("fairy_ring") and nodes.size() >= int(round(float(evo_param("fairy_ring", "min_nodes", 3.0)))):
+            ring_charge += delta
+            if ring_charge >= float(evo_param("fairy_ring", "every", 10.0)):
+                ring_charge = 0.0
+                _fairy_erupt()
+        if not ring_fx.is_empty():
+            ring_fx["t"] = float(ring_fx["t"]) + delta
+            if float(ring_fx["t"]) >= 0.8:
+                ring_fx.clear()
+        if has_evo("mother_hub") and hub_near(area):
+            hub_acc += float(evo_param("mother_hub", "regen", 2.0)) * delta
+            if hub_acc >= 0.5:
+                player.heal(hub_acc)
+                hub_acc = 0.0
+                world().fx.emit(player.global_position + Vector2(randf_range(-8.0, 8.0), -12.0), Vector2(0, -28.0), 0.5, 2.0, SH_STEM, 1, 2.0)
+        for i in range(clouds.size() - 1, -1, -1):
+            var cl: Dictionary = clouds[i]
+            cl["t"] = float(cl["t"]) + delta
+            cl["tick"] = float(cl["tick"]) - delta
+            if float(cl["tick"]) <= 0.0:
+                cl["tick"] = 0.3
+                for e in world().enemies.query_circle(cl["pos"], float(cl["r"])):
+                    if e.alive:
+                        _infect(e)
+            if float(cl["t"]) >= float(cl["life"]):
+                clouds.remove_at(i)
+        for i in range(trails.size() - 1, -1, -1):
+            var tz: Dictionary = trails[i]
+            tz["t"] = float(tz["t"]) + delta
+            tz["tick"] = float(tz["tick"]) - delta
+            if float(tz["tick"]) <= 0.0:
+                tz["tick"] = 0.25
+                for e in world().enemies.query_circle(tz["pos"], 18.0):
+                    if e.alive and not infected.has(e.uid):
+                        _infect(e)
+            if float(tz["t"]) >= float(tz["life"]):
+                trails.remove_at(i)
+        for arr in [relays, strikes]:
+            for i in range(arr.size() - 1, -1, -1):
+                arr[i]["t"] = float(arr[i]["t"]) + delta
+                if float(arr[i]["t"]) >= 0.3:
+                    arr.remove_at(i)
+
+    func _cord_hits(area: float) -> void:
+        var half: float = float(evo_param("mother_cords", "width", 10.0)) * area
+        var tick: float = maxf(0.2, float(p["thread_tick"]))
+        var amt: float = float(p["pop_dmg"]) * float(evo_param("mother_cords", "dmg_mult", 0.5)) * player.stat("damage")
+        var slow_mult: float = float(evo_param("mother_cords", "slow", 0.6))
+        var to: Vector2 = player.global_position + Vector2(0, -8)
+        for n in nodes:
+            for e in world().enemies.query_segment(n["pos"], to, half * 2.0):
+                if not e.alive or e.def.height == 1:
+                    continue
+                if float(cord_gate.get(e.uid, -9.0)) > anim_t:
+                    continue
+                cord_gate[e.uid] = anim_t + tick
+                world().enemies.damage(e, amt, e.pos - to, 8.0, def.color)
+                world().enemies.slow(e, slow_mult, 0.5)
+
+    func _quorum_pulse(area: float) -> void:
+        var r: float = float(evo_param("quorum_pulse", "radius", 50.0)) * area
+        var amt: float = float(p["pop_dmg"]) * float(evo_param("quorum_pulse", "mult", 0.6)) * player.stat("damage")
+        for n in nodes:
+            _blast(n["pos"], r, amt, false)
+            world().fx.ring(n["pos"], 4.0, r, 0.3, SH_CAP_HI, 3.0)
+        pulse_fx = 0.45
+        Audio.sfx(def.audio_event, -8.0, 0.9)
+
+    ## The convex hull of the live nodes (empty if fewer than 3 or all in a line).
+    func _hull() -> PackedVector2Array:
+        var pts := PackedVector2Array()
+        for n in nodes:
+            pts.append(n["pos"])
+        if pts.size() < 3:
+            return PackedVector2Array()
+        var h: PackedVector2Array = Geometry2D.convex_hull(pts)
+        if h.size() > 1 and h[0] == h[h.size() - 1]:
+            h.remove_at(h.size() - 1)
+        return h if h.size() >= 3 else PackedVector2Array()
+
+    func _fairy_erupt() -> void:
+        var hull: PackedVector2Array = _hull()
+        if hull.size() < 3:
+            return
+        var center := Vector2.ZERO
+        for v in hull:
+            center += v
+        center /= float(hull.size())
+        var amt: float = float(p["pop_dmg"]) * float(evo_param("fairy_ring", "mult", 3.0)) * player.stat("damage")
+        var stun_s: float = float(evo_param("fairy_ring", "stun", 0.8))
+        for e in world().enemies.active.duplicate():
+            if not e.alive or e.def.height == 1:
+                continue
+            if Geometry2D.is_point_in_polygon(e.pos, hull):
+                world().enemies.damage(e, amt, e.pos - center, 70.0, SH_CAP_HI)
+                world().enemies.stun(e, stun_s)
+        ring_fx = {"poly": hull, "center": center, "t": 0.0}
+        for i in hull.size():
+            var a: Vector2 = hull[i]
+            var b: Vector2 = hull[(i + 1) % hull.size()]
+            var steps: int = clampi(int(a.distance_to(b) / 14.0), 2, 16)
+            for s in steps:
+                world().fx.emit(a.lerp(b, float(s) / float(steps)), Vector2(randf_range(-10.0, 10.0), randf_range(-70.0, -35.0)), 0.55, 3.0, SH_RED if s % 2 == 0 else SH_WHITE, 1, 2.0)
+        Game.shake(2.0)
+        Audio.sfx(def.audio_event, -3.0, 0.8)
+
+    ## Mother Hub: is the player standing within reach of a live node?
+    func hub_near(area: float = -1.0) -> bool:
+        if nodes.is_empty():
+            return false
+        if area < 0.0:
+            area = player.stat("area")
+        var r: float = float(evo_param("mother_hub", "radius", 90.0)) * area
+        for n in nodes:
+            if player.global_position.distance_squared_to(n["pos"]) <= r * r:
+                return true
+        return false
+
+    func incoming_damage_mult(_amount: float, _source_pos: Vector2, _source: String) -> float:
+        if has_evo("mother_hub") and hub_near():
+            return 1.0 - float(evo_param("mother_hub", "reduce", 0.2))
+        return 1.0
+
+    func _puff(pos: Vector2) -> void:
+        var r: float = float(evo_param("puffball_burst", "radius", 45.0)) * player.stat("area")
+        clouds.append({"pos": pos, "t": 0.0, "life": float(evo_param("puffball_burst", "life", 2.0)), "tick": 0.0, "r": r})
+        if clouds.size() > 10:
+            clouds.pop_front()
+        world().fx.ring(pos, 4.0, r, 0.3, SH_WHITE, 2.0)
+        for k in 6:
+            world().fx.emit(pos + Vector2(0, -4), Vector2.from_angle(TAU * float(k) / 6.0) * 40.0, 0.5, 4.0, SH_STEM, 1, 3.0)
+
+    func _add_trail(pos: Vector2) -> void:
+        trails.append({"pos": pos, "t": 0.0, "life": float(evo_param("spore_trail", "trail_life", 1.5)), "tick": 0.0})
+        while trails.size() > int(round(float(evo_param("spore_trail", "max_zones", 12.0)))):
+            trails.pop_front()
+
+    ## Cordyceps: an infected host below the HP threshold is steered by the fungus and lashes its neighbours for a few seconds.
+    ## Returns true while it is turned (the caller skips the rot damage so the host survives to do it).
+    func _cordyceps_step(e, r: Dictionary, delta: float) -> bool:
+        var cord: float = float(r.get("cord", 0.0))
+        if cord <= 0.0:
+            if bool(r.get("cord_done", false)) or float(e.def.boss_time) > 0.0:
+                return false
+            if e.hp > e.max_hp * float(evo_param("cordyceps", "hp_frac", 0.4)):
+                return false
+            r["cord_done"] = true
+            r["cord_tick"] = 0.0
+            cord = float(evo_param("cordyceps", "duration", 3.0))
+            for k in 6:
+                world().fx.emit(e.pos + Vector2(0, -10), Vector2.from_angle(TAU * float(k) / 6.0) * 30.0 + Vector2(0, -20), 0.5, 3.0, SH_RED, 1, 2.0)
+        cord -= delta
+        r["cord"] = cord
+        r["left"] = maxf(float(r["left"]), cord + 0.5)
+        world().enemies.slow(e, 0.5, 0.25)
+        r["cord_tick"] = float(r["cord_tick"]) - delta
+        if float(r["cord_tick"]) <= 0.0:
+            r["cord_tick"] = 0.4
+            var amt: float = float(p["spore_dmg"]) * float(evo_param("cordyceps", "dmg_mult", 1.0)) * player.stat("damage")
+            for v in world().enemies.query_ground_circle(e.pos, 38.0):
+                if v == e or not v.alive:
+                    continue
+                world().enemies.damage(v, amt, v.pos - e.pos, 40.0, def.color)
+                _infect(v)
+                strikes.append({"a": e.pos, "b": v.pos, "t": 0.0})
+            while strikes.size() > 24:
+                strikes.pop_front()
+        return cord > 0.0
+
+    ## Nutrient Relay (called by the Saprotroph passive when a bloom is absorbed): every node pulses once and lives a little longer.
+    func relay_pulse(mult: float, refresh: float) -> void:
+        for n in nodes:
+            n["age"] = maxf(0.0, float(n["age"]) - refresh)
+            n["t"] = maxf(0.3, float(n["t"]) - refresh)
+            if anim_t >= float(n.get("pulse_cd", 0.0)):
+                n["pulse_cd"] = anim_t + 0.2
+                _blast(n["pos"], float(n["r"]), float(p["pop_dmg"]) * mult * player.stat("damage"), false)
+                world().fx.ring(n["pos"], 4.0, float(n["r"]), 0.25, SH_STEM, 2.0)
+                relays.append({"to": n["pos"], "t": 0.0})
+        while relays.size() > 16:
+            relays.pop_front()
 
     func _nearest_ground(from: Vector2, rng: float) -> EnemyManager.E:
         var best: EnemyManager.E = null
@@ -2736,20 +2991,574 @@ class MyceliumNet extends Ability:
         return hit
 
     func draw_overlay(c: Node2D) -> void:
-        var pulse: float = 0.75 + 0.25 * sin(anim_t * 6.0)
+        # Pixel-snapped, non-antialiased, in the node mushroom's palette (cap red, spot white, cream/olive stem).
+        var origin: Vector2 = player.global_position
+        var edge_w: float = float(maxi(3, int(round(float(p["thread_half_width"]) * 0.4))))   # fused links draw a little thicker
+        if not evo_ids.is_empty():
+            _draw_evos_ground(c, origin)
         for seg in threads:
-            var a: Vector2 = (seg[0] as Vector2) - player.global_position
-            var b: Vector2 = (seg[1] as Vector2) - player.global_position
-            c.draw_line(a, b, Color(0.55, 0.95, 0.65, 0.30 * pulse), 6.0, true)
-            c.draw_line(a, b, Color(0.85, 1.0, 0.9, 0.9), 2.0, true)
+            var a: Vector2 = (seg[0] as Vector2).round() - origin
+            var b: Vector2 = (seg[1] as Vector2).round() - origin
+            # a cord like the mushroom's stem: olive edge, cream core
+            c.draw_line(a, b, Color(SH_STEM_DARK, 0.9), edge_w, false)
+            c.draw_line(a, b, Color(SH_STEM, 0.95), edge_w - 2.0, false)
+            # spore beads crawl along the cord, alternating cap red and spot white
+            var seg_len: float = a.distance_to(b)
+            if seg_len > 28.0:
+                var dir: Vector2 = (b - a) / seg_len
+                for k in int(seg_len / 18.0):
+                    var dist: float = fposmod(anim_t * 14.0 + float(k) * 18.0, seg_len)
+                    if dist < 10.0 or dist > seg_len - 10.0:
+                        continue
+                    var bp: Vector2 = (a + dir * dist).round()
+                    c.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(3, 3)), SH_RED if k % 2 == 0 else SH_WHITE)
         for s in spores:
-            c.draw_circle((s["pos"] as Vector2) - player.global_position, 4.0, Color(0.9, 1.0, 0.6))
+            # a spore: a round 5px white rim (a plus of two rects, corners clipped) around a red 3x3 heart
+            var sp: Vector2 = (s["pos"] as Vector2).round() - origin
+            c.draw_rect(Rect2(sp - Vector2(2, 1), Vector2(5, 3)), SH_WHITE)
+            c.draw_rect(Rect2(sp - Vector2(1, 2), Vector2(3, 5)), SH_WHITE)
+            c.draw_rect(Rect2(sp - Vector2(1, 1), Vector2(3, 3)), SH_RED)
         if t > 0.0 and float(p["cooldown"]) > 0.0:
             var k: float = 1.0 - t / maxf(maxf(0.2, float(p["cooldown"]) * cd()), 0.01)
-            c.draw_arc(Vector2(0, -16), 19.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(k, 0.0, 1.0), 28, Color(0.55, 0.95, 0.65, 0.95), 2.5)
+            var a1: float = -PI * 0.5 + TAU * clampf(k, 0.0, 1.0)
+            c.draw_arc(Vector2(0, -16), 19.0, -PI * 0.5, a1, 28, Color(SH_STEM, 0.95), 2.0, false)
+            c.draw_rect(Rect2((Vector2(0, -16) + Vector2.from_angle(a1) * 19.0).round() - Vector2(1, 1), Vector2(3, 3)), SH_RED)   # red cap at the leading end
+        if not evo_ids.is_empty():
+            _draw_evos_over(c, origin)
+
+    # ---- evolution visuals: all pixel-snapped, mushroom palette ----
+    func _shroom(c: Node2D, base: Vector2, s: float, alpha: float) -> void:
+        # a tiny pixel mushroom standing on `base`: cream stem, red cap with a white fleck
+        var h: float = maxf(1.0, round(5.0 * s))
+        var w: float = maxf(3.0, round(7.0 * s))
+        c.draw_rect(Rect2(base + Vector2(-1, -h), Vector2(2, h)), Color(SH_STEM, alpha))
+        c.draw_rect(Rect2(base + Vector2(-round(w * 0.5), -h - 3.0), Vector2(w, 3.0)), Color(SH_RED, alpha))
+        c.draw_rect(Rect2(base + Vector2(-round(w * 0.5) + 1.0, -h - 2.0), Vector2(2, 1)), Color(SH_WHITE, alpha))
+
+    func _draw_cord(c: Node2D, a: Vector2, b: Vector2, w: float) -> void:
+        var d: Vector2 = b - a
+        var span: float = d.length()
+        if span < 6.0:
+            return
+        var perp := Vector2(-d.y, d.x) / span
+        var segs: int = clampi(int(span / 10.0), 3, 40)
+        var pts := PackedVector2Array()
+        for i in segs + 1:
+            var f: float = float(i) / float(segs)
+            pts.append((a + d * f + perp * sin(f * 9.0 - anim_t * 3.0) * 2.5 * sin(f * PI)).round())
+        c.draw_polyline(pts, Color(SH_STEM_DARK, 0.95), w + 2.0, false)
+        c.draw_polyline(pts, Color(SH_STEM, 0.95), w, false)
+        var beads: int = int(span / 16.0)
+        for k in beads:
+            var f2: float = fposmod(anim_t * 0.9 + float(k) / float(maxi(1, beads)), 1.0)
+            var bp: Vector2 = pts[clampi(int(f2 * float(segs)), 0, segs)]
+            c.draw_rect(Rect2(bp - Vector2(1, 1), Vector2(3, 3)), SH_RED if k % 2 == 0 else SH_WHITE)
+
+    func _local_poly(poly: PackedVector2Array, origin: Vector2) -> PackedVector2Array:
+        var out := PackedVector2Array()
+        for v in poly:
+            out.append(v.round() - origin)
+        return out
+
+    func _draw_evos_ground(c: Node2D, origin: Vector2) -> void:
+        var area: float = player.stat("area")
+        if has_evo("mother_hub"):
+            var hr: float = float(evo_param("mother_hub", "radius", 90.0)) * area
+            var al: float = 0.6 if hub_near(area) else 0.3
+            for n in nodes:
+                var np: Vector2 = (n["pos"] as Vector2).round() - origin
+                if al > 0.5:
+                    c.draw_circle(np, hr, Color(SH_STEM, 0.05))
+                c.draw_arc(np, hr, 0.0, TAU, 48, Color(SH_STEM, al * 0.5), 1.0, false)
+                for k in 16:
+                    var ang: float = anim_t * 0.4 + TAU * float(k) / 16.0
+                    var pt: Vector2 = (np + Vector2.from_angle(ang) * hr).round()
+                    c.draw_rect(Rect2(pt - Vector2(1, 1), Vector2(2, 2)), Color(SH_RED if k % 4 == 0 else SH_STEM, al))
+                    if k % 2 == 0:
+                        c.draw_line(pt, (np + Vector2.from_angle(ang) * hr * 0.78).round(), Color(SH_STEM_DARK, al * 0.8), 1.0, false)
+        if has_evo("mother_cords"):
+            var wc: float = maxf(4.0, float(evo_param("mother_cords", "width", 10.0)) * 0.6)
+            for n in nodes:
+                _draw_cord(c, (n["pos"] as Vector2).round() - origin, Vector2(0, -8), wc)
+        if has_evo("fairy_ring"):
+            var hull: PackedVector2Array = _hull()
+            if hull.size() >= 3:
+                var loc: PackedVector2Array = _local_poly(hull, origin)
+                var k: float = clampf(ring_charge / maxf(0.1, float(evo_param("fairy_ring", "every", 10.0))), 0.0, 1.0)
+                c.draw_colored_polygon(loc, Color(SH_RED, 0.03 + 0.09 * k))
+                for i in loc.size():
+                    var a: Vector2 = loc[i]
+                    var b: Vector2 = loc[(i + 1) % loc.size()]
+                    var dots: int = maxi(2, int(a.distance_to(b) / 12.0))
+                    for s in dots:
+                        var pt: Vector2 = a.lerp(b, float(s) / float(dots)).round()
+                        c.draw_rect(Rect2(pt - Vector2(1, 1), Vector2(2, 2)), Color(SH_WHITE if s % 2 == 0 else SH_RED, 0.3 + 0.6 * k))
+            if not ring_fx.is_empty():
+                var ft: float = float(ring_fx["t"])
+                var fall: float = clampf(1.0 - ft / 0.8, 0.0, 1.0)
+                var rpoly: PackedVector2Array = _local_poly(ring_fx["poly"], origin)
+                c.draw_colored_polygon(rpoly, Color(SH_WHITE if ft < 0.12 else SH_CAP_HI, 0.55 * fall))
+                var grow: float = clampf(ft / 0.15, 0.0, 1.0)
+                for i in rpoly.size():
+                    var a: Vector2 = rpoly[i]
+                    var b: Vector2 = rpoly[(i + 1) % rpoly.size()]
+                    c.draw_line(a, b, Color(SH_WHITE, fall), 2.0, false)
+                    var ms: int = maxi(2, int(a.distance_to(b) / 18.0))
+                    for s in ms:
+                        _shroom(c, a.lerp(b, (float(s) + 0.5) / float(ms)).round(), 1.0 * grow, fall)
+                var ctr: Vector2 = (ring_fx["center"] as Vector2).round() - origin
+                c.draw_circle(ctr, 10.0 * grow * fall + 2.0, Color(SH_WHITE, 0.7 * fall))
+        for cl in clouds:
+            var cp: Vector2 = (cl["pos"] as Vector2).round() - origin
+            var cr: float = float(cl["r"])
+            var fl: float = float(cl["t"]) / maxf(0.01, float(cl["life"]))
+            var ca: float = clampf((1.0 - fl) * 1.6, 0.0, 1.0)
+            c.draw_circle(cp, cr, Color(SH_WHITE, 0.06 * ca))
+            c.draw_arc(cp, cr, 0.0, TAU, 32, Color(SH_STEM, 0.4 * ca), 1.0, false)
+            for k in 9:
+                var ang: float = anim_t * 0.6 + TAU * float(k) / 9.0
+                var rr: float = cr * (0.25 + 0.55 * fposmod(float(k) * 0.381, 1.0))
+                var pp: Vector2 = (cp + Vector2.from_angle(ang) * rr).round()
+                var sz: float = 4.0 + float(k % 3) * 2.0
+                c.draw_rect(Rect2(pp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(SH_STEM, 0.45 * ca))
+                c.draw_rect(Rect2(pp - Vector2(1, 1), Vector2(2, 2)), Color(SH_RED if k % 2 == 0 else SH_WHITE, 0.9 * ca))
+        for tz in trails:
+            var tp: Vector2 = (tz["pos"] as Vector2).round() - origin
+            var ta: float = clampf(1.0 - float(tz["t"]) / maxf(0.01, float(tz["life"])), 0.0, 1.0)
+            c.draw_rect(Rect2(tp - Vector2(3, 3), Vector2(6, 6)), Color(SH_STEM, 0.25 * ta))
+            c.draw_rect(Rect2(tp - Vector2(1, 1), Vector2(3, 3)), Color(SH_WHITE, 0.9 * ta))
+            c.draw_rect(Rect2(tp + Vector2(2, -3), Vector2(2, 2)), Color(SH_RED, 0.9 * ta))
+            c.draw_rect(Rect2(tp + Vector2(-4, 1), Vector2(2, 2)), Color(SH_RED, 0.9 * ta))
+
+    func _draw_evos_over(c: Node2D, origin: Vector2) -> void:
+        if pulse_fx > 0.0 and nodes.size() >= 3:
+            # the quorum: nodes linked in a ring, lit for a moment after each pulse
+            var order: Array = []
+            var mid := Vector2.ZERO
+            for n in nodes:
+                mid += n["pos"]
+            mid /= float(nodes.size())
+            for n in nodes:
+                order.append(n["pos"])
+            order.sort_custom(func(a, b): return (a - mid).angle() < (b - mid).angle())
+            var qa: float = clampf(pulse_fx / 0.45, 0.0, 1.0)
+            for i in order.size():
+                var a: Vector2 = (order[i] as Vector2).round() - origin
+                var b: Vector2 = (order[(i + 1) % order.size()] as Vector2).round() - origin
+                c.draw_line(a, b, Color(SH_WHITE, qa), 3.0, false)
+                c.draw_line(a, b, Color(SH_RED, qa), 1.0, false)
+        for rl in relays:
+            var ra: float = clampf(1.0 - float(rl["t"]) / 0.3, 0.0, 1.0)
+            var from_p := Vector2(0, -8)
+            var to_p: Vector2 = (rl["to"] as Vector2).round() - origin
+            var head: Vector2 = from_p.lerp(to_p, clampf(float(rl["t"]) / 0.2, 0.0, 1.0)).round()
+            c.draw_line(from_p, head, Color(SH_STEM, 0.8 * ra), 2.0, false)
+            c.draw_rect(Rect2(head - Vector2(2, 2), Vector2(4, 4)), Color(SH_WHITE, ra))
+        for r in infected.values():
+            if float(r.get("cord", 0.0)) <= 0.0:
+                continue
+            var he = r["e"]
+            if he == null or not is_instance_valid(he) or not he.alive:
+                continue
+            _shroom(c, (he.pos as Vector2).round() + Vector2(0, -22) - origin, 1.0 + 0.1 * sin(anim_t * 12.0), 1.0)
+        for st in strikes:
+            var sa: float = clampf(1.0 - float(st["t"]) / 0.3, 0.0, 1.0)
+            var sp0: Vector2 = (st["a"] as Vector2).round() + Vector2(0, -14) - origin
+            var sp1: Vector2 = (st["b"] as Vector2).round() + Vector2(0, -10) - origin
+            c.draw_line(sp0, sp1, Color(SH_RED, sa), 3.0, false)
+            c.draw_line(sp0, sp1, Color(SH_WHITE, sa), 1.0, false)
 
     func hud_line() -> String:
         return "N%d S%d I%d" % [nodes.size(), spores.size(), infected.size()]
+
+
+# =============================================================================================== Jack
+## Hurled Pumpkin: lobbed artillery. Aims at the nearest enemy (with a little lead), flies a visible arc with a ground shadow and a
+## landing ring, cannot touch anything in flight, and bursts where it comes down. `radius` is the blast radius.
+## Evolutions (all inline): seeking_seeds / pumpkin_patch (branch a, Lv 8), trick_or_treat / murder_of_crows (a, Lv 16),
+## rolling_gourd / lantern_lure (b, Lv 8), colossal_gourd / rotten_pulp (b, Lv 16).
+class PumpkinLob extends Ability:
+    const FLIGHT := 0.75
+    var reload_t := 0.8
+    var reload_total := 2.6
+    var throws := 0
+    var tex_plain: Texture2D
+    var tex_grin: Texture2D
+    var patches: Array = []      # pumpkin_patch: decals {pos, t, life, shoot}
+    var rollers: Array = []      # rolling_gourd
+    var lanterns: Array = []     # lantern_lure
+    var pools: Array = []        # rotten_pulp decals
+    var crows: Array = []        # murder_of_crows
+    var crow_t := 5.0
+
+    func on_ready() -> void:
+        tex_plain = DB.texture("res://art/extras/jack_pumpkin_proj.png")
+        tex_grin = DB.texture("res://art/extras/jack_pumpkin_grin_proj.png")
+
+    func update(delta: float) -> void:
+        _step_patches(delta)
+        _step_rollers(delta)
+        _step_lanterns(delta)
+        _step_pools(delta)
+        if has_evo("murder_of_crows"):
+            _step_crows(delta)
+        reload_t -= delta * maxf(0.25, player.reload_mult)
+        if reload_t > 0.0:
+            return
+        var tgt: EnemyManager.E = player.target()
+        if tgt == null or not tgt.alive or tgt.pos.distance_to(player.global_position) > float(p["range"]):
+            return
+        _throw(tgt)
+        reload_total = float(p["reload_time"]) * cd()
+        reload_t = reload_total
+
+    ## ---- the throw ---------------------------------------------------------------------------
+    func _throw(tgt: EnemyManager.E) -> void:
+        throws += 1
+        var kind := "normal"
+        if has_evo("colossal_gourd") and throws % int(evo_param("colossal_gourd", "every", 5)) == 0:
+            kind = "colossal"
+        elif has_evo("trick_or_treat") and throws % int(evo_param("trick_or_treat", "every", 3)) == 0:
+            kind = "mystery"
+        var n: int = player.scaled_count(int(p["count"]))
+        var flight := FLIGHT * (1.25 if kind == "colossal" else 1.0)
+        var aim: Vector2 = tgt.pos + tgt.vel * flight * 0.9
+        var rng := float(p["range"])
+        var off: Vector2 = aim - player.global_position
+        if off.length() > rng:
+            aim = player.global_position + off.normalized() * rng
+        var dir: Vector2 = (aim - player.global_position).normalized()
+        var radius: float = float(p["radius"]) * player.stat("area")
+        var amount: float = dmg()
+        var scale := 1.0
+        if kind == "colossal":
+            radius = minf(radius * float(evo_param("colossal_gourd", "radius_mult", 2.0)), 150.0)
+            amount *= float(evo_param("colossal_gourd", "dmg_mult", 3.0))
+            scale = 2.4
+        for i in n:
+            var spot: Vector2 = aim if i == 0 else aim + Vector2.from_angle(randf() * TAU) * randf_range(26.0, 54.0)
+            var from: Vector2 = player.fire_origin(i, dir)
+            var dist: float = from.distance_to(spot)
+            var tex: Texture2D = tex_grin if (has_evo("lantern_lure") or (kind == "mystery" and i == 0)) else tex_plain
+            var l = world().projectiles.launch_lob(from, spot, flight, clampf(34.0 + dist * 0.28, 44.0, 100.0) * (1.3 if kind == "colossal" else 1.0), radius, tex, Callable(self, "_land"))
+            l.scale = scale if i == 0 else 1.0
+            l.glow = 0.7 if tex == tex_grin else 0.0
+            l.tell = i == 0 and kind != "normal"
+            l.spin = randf_range(7.0, 11.0) * (1.0 if randf() < 0.5 else -1.0)
+            l.color = Color(0.8, 0.5, 1.0) if (kind == "mystery" and i == 0) else Color(1.0, 0.55, 0.2)
+            l.data = {"i": i, "dmg": amount if i == 0 else dmg(), "kind": kind if i == 0 else "normal", "dir": dir}
+        world().fx.muzzle(player.fire_origin(0, dir), dir, Color(1.0, 0.6, 0.2), AbilityArt.weapon_muzzle_skin(def))
+        Audio.sfx("hand_cannon", -9.0, 1.4)
+
+    func _land(l) -> void:
+        var d: Dictionary = l.data
+        var pos: Vector2 = l.to
+        var r: float = l.radius
+        var amount: float = float(d["dmg"])
+        var kind := String(d["kind"])
+        if has_evo("lantern_lure") and kind != "colossal":
+            _plant_lantern(pos, r, amount, d)
+            return
+        if kind == "mystery":
+            _mystery(pos, r, amount, d)
+        else:
+            _explode(pos, r, amount, Color(1.0, 0.55, 0.2), int(d["i"]), 1.6 if kind == "colossal" else 1.0)
+        _seeds(pos, amount)
+        _after_land(pos, r, d)
+
+    func _explode(pos: Vector2, r: float, amount: float, col: Color, idx: int, shake_mult: float = 1.0) -> void:
+        var fx = world().fx
+        fx.ring(pos, 8.0, r, 0.3, col, 4.0)
+        fx.explosion(pos, r)
+        fx.hit_sparks(pos, Vector2.UP, col, 12)
+        for k in int(clampf(r * 0.25, 8.0, 36.0)):
+            var a: float = randf() * TAU
+            fx.emit(pos, Vector2.from_angle(a) * randf_range(50.0, 70.0 + r * 1.6), randf_range(0.4, 0.8), randf_range(3.0, 5.0), Color(1.0, 0.5, 0.1) if k % 3 != 0 else Color(0.7, 0.4, 0.2), 0, 2.2, 240.0, false)
+        Game.shake(clampf(r / 14.0, 3.0, 9.0) * shake_mult)
+        Audio.sfx("hand_cannon", -3.0, 0.8)
+        for e in world().enemies.query_circle(pos, r):
+            world().enemies.damage(e, amount, (e.pos - pos).normalized(), 240.0, col, "pumpkin_%d" % idx)
+
+    ## Candy-seed shrapnel (Cluster Harvest). Seeking Seeds bends them toward the nearest enemy.
+    func _seeds(pos: Vector2, amount: float) -> void:
+        var n := int(p["shrapnel"])
+        if n <= 0:
+            return
+        var seek := has_evo("seeking_seeds")
+        for i in n:
+            var a: float = TAU * float(i) / float(n) + randf() * 0.5
+            var opts := {}
+            if seek:
+                opts["seek_turn"] = float(evo_param("seeking_seeds", "turn_rate", 3.0)) * 2.2
+                opts["seek_range"] = float(evo_param("seeking_seeds", "seek_range", 160.0))
+            world().projectiles.fire(ProjectileManager.Kind.SHRAPNEL, pos, Vector2.from_angle(a), 300.0, amount * float(p["shrapnel_damage"]), 3.0, 1, 0.9 if seek else 0.45, Color(1.0, 0.85, 0.4), opts)
+
+    func _after_land(pos: Vector2, r: float, d: Dictionary) -> void:
+        if has_evo("pumpkin_patch"):
+            _sprout_patch(pos)
+        if has_evo("rolling_gourd"):
+            _start_roll(pos, d["dir"])
+        if has_evo("rotten_pulp"):
+            _make_pool(pos, r)
+
+    ## ---- Trick or Treat -----------------------------------------------------------------------
+    func _mystery(pos: Vector2, r: float, amount: float, d: Dictionary) -> void:
+        var fx = world().fx
+        var idx := int(d["i"])
+        if randf() < float(evo_param("trick_or_treat", "treat_chance", 0.4)):
+            _explode(pos, r, amount * 0.5, Color(1.0, 0.8, 0.3), idx)
+            player.heal(player.max_hp * float(evo_param("trick_or_treat", "heal_pct", 0.1)))
+            fx.float_text(pos + Vector2(0, -20), "TREAT!", Color(1.0, 0.85, 0.3), 16)
+            var cols := [Color(1.0, 0.1, 0.1), Color(1.0, 1.0, 1.0), Color(1.0, 0.85, 0.1), Color(0.55, 0.3, 0.1)]
+            for k in 18:
+                fx.emit(pos, Vector2.from_angle(randf() * TAU) * randf_range(40.0, 130.0), randf_range(0.5, 0.9), randf_range(2.0, 4.0), cols[k % 4], 0, 2.0, 160.0, false)
+            return
+        match randi() % 3:
+            0:
+                _explode(pos, r * 1.25, amount * float(evo_param("trick_or_treat", "blast_mult", 2.0)), Color(1.0, 0.45, 0.15), idx, 1.4)
+                fx.float_text(pos + Vector2(0, -20), "BOOM!", Color(1.0, 0.55, 0.2), 16)
+            1:
+                _explode(pos, r, amount, Color(0.75, 0.4, 1.0), idx)
+                fx.float_text(pos + Vector2(0, -20), "HEX!", Color(0.8, 0.5, 1.0), 16)
+                fx.ring(pos, 10.0, r * 1.25, 0.5, Color(0.7, 0.35, 1.0), 3.0)
+                for e in world().enemies.query_circle(pos, r * 1.25):
+                    world().enemies.mark(e, "vulnerable", 5.0, "hex_pumpkin", {"taken": 1.2})
+            _:
+                _explode(pos, r, amount, Color(0.6, 0.3, 0.9), idx)
+                fx.float_text(pos + Vector2(0, -20), "BATS!", Color(0.7, 0.45, 1.0), 16)
+                for k in 6:
+                    var a: float = TAU * float(k) / 6.0 + randf() * 0.4
+                    world().projectiles.fire(ProjectileManager.Kind.SHRAPNEL, pos, Vector2.from_angle(a), 230.0, amount * 0.6, 3.5, 2, 1.5, Color(0.65, 0.35, 0.95), {"seek_turn": 5.0, "seek_range": 220.0})
+                    fx.emit(pos, Vector2.from_angle(a) * 70.0, 0.5, 4.0, Color(0.2, 0.1, 0.3), 0, 2.0, 0.0, false)
+
+    ## ---- Pumpkin Patch ------------------------------------------------------------------------
+    func _sprout_patch(pos: Vector2) -> void:
+        while patches.size() >= int(evo_param("pumpkin_patch", "max_patches", 3)):
+            var old: Dictionary = patches.pop_front()
+            old["dead"] = true
+        var d := {"kind": "patch", "pos": pos + Vector2(0, 2), "t": 0.0, "dead": false, "life": float(evo_param("pumpkin_patch", "life", 6.0)), "shoot": 0.6}
+        patches.append(d)
+        world().add_decal(d)
+        world().fx.ring(pos, 4.0, 22.0, 0.3, Color(0.5, 0.9, 0.3), 2.0)
+
+    func _step_patches(delta: float) -> void:
+        for i in range(patches.size() - 1, -1, -1):
+            var d: Dictionary = patches[i]
+            d["t"] = float(d["t"]) + delta
+            if float(d["t"]) >= float(d["life"]):
+                d["dead"] = true
+                world().fx.emit(d["pos"], Vector2(0, -30), 0.4, 5.0, Color(0.9, 0.5, 0.15), 0, 2.0, 120.0, false)
+                patches.remove_at(i)
+                continue
+            d["shoot"] = float(d["shoot"]) - delta
+            if float(d["shoot"]) <= 0.0:
+                var at: Vector2 = d["pos"]
+                var e: EnemyManager.E = world().enemies.nearest(at, 230.0)
+                if e != null:
+                    d["shoot"] = float(evo_param("pumpkin_patch", "seed_interval", 1.0))
+                    var dir: Vector2 = (e.pos - at).normalized()
+                    world().projectiles.fire(ProjectileManager.Kind.SHRAPNEL, at + Vector2(0, -8), dir, 320.0, dmg() * float(evo_param("pumpkin_patch", "seed_mult", 0.4)), 3.0, 1, 0.8, Color(1.0, 0.85, 0.4))
+                    world().fx.emit(at + Vector2(0, -8), dir * 60.0, 0.25, 3.0, Color(1.0, 0.9, 0.5), 0, 3.0, 0.0, true)
+                else:
+                    d["shoot"] = 0.25
+
+    ## ---- Rolling Gourd ------------------------------------------------------------------------
+    func _start_roll(pos: Vector2, dir: Vector2) -> void:
+        while rollers.size() >= 4:
+            rollers.pop_front()
+        rollers.append({"pos": pos, "dir": dir, "t": 0.0, "life": float(evo_param("rolling_gourd", "roll_time", 2.5)), "ang": 0.0, "gate": {}, "dust": 0.0})
+
+    func _step_rollers(delta: float) -> void:
+        var rehit := float(evo_param("rolling_gourd", "rehit", 0.5))
+        for i in range(rollers.size() - 1, -1, -1):
+            var ro: Dictionary = rollers[i]
+            ro["t"] = float(ro["t"]) + delta
+            var life: float = ro["life"]
+            var t: float = ro["t"]
+            if t >= life:
+                world().fx.emit(ro["pos"], Vector2(0, -20), 0.3, 5.0, Color(0.9, 0.5, 0.15), 0, 2.0, 100.0, false)
+                rollers.remove_at(i)
+                continue
+            var speed: float = float(evo_param("rolling_gourd", "roll_speed", 140.0)) * clampf((life - t) / 0.5, 0.2, 1.0)
+            ro["pos"] = (ro["pos"] as Vector2) + (ro["dir"] as Vector2) * speed * delta
+            ro["ang"] = float(ro["ang"]) + speed * delta / 9.0
+            ro["dust"] = float(ro["dust"]) - delta
+            if float(ro["dust"]) <= 0.0:
+                ro["dust"] = 0.07
+                world().fx.emit(ro["pos"] + Vector2(0, 4), Vector2(randf_range(-12.0, 12.0), -8.0), 0.35, 3.0, Color(0.55, 0.45, 0.4, 0.7), 0, 3.0, 0.0, false)
+            var gate: Dictionary = ro["gate"]
+            for e in world().enemies.query_ground_circle(ro["pos"], 16.0):
+                if float(gate.get(e.uid, -1.0)) > t:
+                    continue
+                gate[e.uid] = t + rehit
+                world().enemies.damage(e, dmg(0.4), (e.pos - (ro["pos"] as Vector2)).normalized() + (ro["dir"] as Vector2), 110.0, Color(1.0, 0.55, 0.2), "roll_%d" % (i % 4))
+                world().fx.hit_sparks(e.pos, ro["dir"], Color(1.0, 0.6, 0.2), 4)
+
+    ## ---- Lantern Lure -------------------------------------------------------------------------
+    func _plant_lantern(pos: Vector2, r: float, amount: float, d: Dictionary) -> void:
+        lanterns.append({"pos": pos, "t": 0.0, "life": float(evo_param("lantern_lure", "lure_time", 1.5)), "r": r, "dmg": amount * float(evo_param("lantern_lure", "blast_mult", 1.3)), "i": int(d["i"]), "tick": 0.0, "dir": d["dir"]})
+        world().fx.ring(pos, 6.0, 30.0, 0.3, Color(1.0, 0.85, 0.3), 3.0)
+
+    func _step_lanterns(delta: float) -> void:
+        var reach := float(evo_param("lantern_lure", "lure_range", 220.0))
+        var pull := float(evo_param("lantern_lure", "pull_px", 60.0))
+        for i in range(lanterns.size() - 1, -1, -1):
+            var la: Dictionary = lanterns[i]
+            la["t"] = float(la["t"]) + delta
+            la["tick"] = float(la["tick"]) - delta
+            if float(la["tick"]) <= 0.0:
+                la["tick"] = 0.1
+                for e in world().enemies.query_circle(la["pos"], reach):
+                    world().enemies.pull(e, la["pos"], reach, pull)
+            if float(la["t"]) >= float(la["life"]):
+                lanterns.remove_at(i)
+                var dd := {"dir": la["dir"]}
+                _explode(la["pos"], float(la["r"]), float(la["dmg"]), Color(1.0, 0.75, 0.2), int(la["i"]), 1.2)
+                _seeds(la["pos"], float(la["dmg"]))
+                _after_land(la["pos"], float(la["r"]), dd)
+
+    ## ---- Rotten Pulp --------------------------------------------------------------------------
+    func _make_pool(pos: Vector2, r: float) -> void:
+        while pools.size() >= 4:
+            var old: Dictionary = pools.pop_front()
+            old["dead"] = true
+        var d := {"kind": "pulp", "pos": pos, "t": 0.0, "dead": false, "r": r * float(evo_param("rotten_pulp", "radius_mult", 1.0)), "life": float(evo_param("rotten_pulp", "life", 5.0)), "tick": 0.0}
+        pools.append(d)
+        world().add_decal(d)
+
+    func _step_pools(delta: float) -> void:
+        for i in range(pools.size() - 1, -1, -1):
+            var d: Dictionary = pools[i]
+            d["t"] = float(d["t"]) + delta
+            if float(d["t"]) >= float(d["life"]):
+                d["dead"] = true
+                pools.remove_at(i)
+                continue
+            d["tick"] = float(d["tick"]) - delta
+            if float(d["tick"]) <= 0.0:
+                d["tick"] = 0.15
+                for e in world().enemies.query_ground_circle(d["pos"], float(d["r"])):
+                    world().enemies.slow(e, float(evo_param("rotten_pulp", "slow", 0.6)), 0.35)
+                    world().enemies.mark(e, "vulnerable", 0.35, "pulp", {"taken": float(evo_param("rotten_pulp", "taken", 1.2))})
+
+    ## ---- Murder of Crows ----------------------------------------------------------------------
+    func _step_crows(delta: float) -> void:
+        crow_t -= delta
+        if crow_t <= 0.0:
+            crow_t = float(evo_param("murder_of_crows", "every", 12.0))
+            _summon_crows()
+        for i in range(crows.size() - 1, -1, -1):
+            var c: Dictionary = crows[i]
+            c["t"] = float(c["t"]) + delta
+            match int(c["state"]):
+                0:
+                    c["wait"] = float(c["wait"]) - delta
+                    if float(c["wait"]) <= 0.0:
+                        c["state"] = 1
+                1:
+                    var e: EnemyManager.E = _crow_target(c)
+                    if e == null:
+                        c["state"] = 2
+                        c["t"] = 0.0
+                        continue
+                    var goal: Vector2 = e.pos + Vector2(0, -8)
+                    var to: Vector2 = goal - (c["pos"] as Vector2)
+                    var step: float = 430.0 * delta
+                    if to.length() <= step + 6.0:
+                        c["pos"] = goal
+                        world().enemies.damage(e, dmg(float(evo_param("murder_of_crows", "mult", 0.5))), Vector2(0, 1), 40.0, Color(0.6, 0.35, 0.9), "crow_%d" % (i % 6))
+                        world().enemies.mark(e, "vulnerable", float(evo_param("murder_of_crows", "mark_time", 4.0)), "crow", {"taken": float(evo_param("murder_of_crows", "taken", 1.15))})
+                        world().fx.hit_sparks(e.pos, Vector2.UP, Color(0.55, 0.3, 0.8), 5)
+                        for k in 4:
+                            world().fx.emit(e.pos, Vector2(randf_range(-40.0, 40.0), randf_range(-60.0, -10.0)), 0.45, 2.0, Color(0.1, 0.07, 0.14), 0, 2.0, 120.0, false)
+                        Audio.sfx("goblin_hit", -10.0, 1.5)
+                        c["state"] = 2
+                        c["t"] = 0.0
+                    else:
+                        c["pos"] = (c["pos"] as Vector2) + to.normalized() * step
+                        c["face"] = signf(to.x) if absf(to.x) > 0.5 else float(c["face"])
+                _:
+                    c["pos"] = (c["pos"] as Vector2) + Vector2(float(c["side"]) * 150.0, -230.0) * delta
+                    if float(c["t"]) > 0.8:
+                        crows.remove_at(i)
+
+    func _crow_target(c: Dictionary) -> EnemyManager.E:
+        var e: EnemyManager.E = c.get("tgt")
+        if e != null and e.alive and e.uid == int(c["uid"]):
+            return e
+        var nx: EnemyManager.E = world().enemies.nearest(c["pos"], 260.0)
+        if nx != null:
+            c["tgt"] = nx
+            c["uid"] = nx.uid
+        return nx
+
+    func _summon_crows() -> void:
+        var near: Array = world().enemies.query_circle(player.global_position, 300.0)
+        if near.is_empty():
+            crow_t = 1.5
+            return
+        near.sort_custom(func(a, b): return a.max_hp > b.max_hp)
+        var targets: Array = near.slice(0, 3)
+        var n := int(evo_param("murder_of_crows", "crows", 6))
+        for k in n:
+            var tg: EnemyManager.E = targets[k % targets.size()]
+            var side := -1.0 if k % 2 == 0 else 1.0
+            crows.append({"pos": tg.pos + Vector2(side * randf_range(60.0, 130.0), -200.0), "tgt": tg, "uid": tg.uid, "state": 0, "wait": float(k) * 0.16, "t": 0.0, "side": side, "face": -side})
+        world().fx.float_text(player.global_position + Vector2(0, -34), "CAW!", Color(0.7, 0.5, 0.95), 14)
+        Audio.sfx("goblin_hit", -8.0, 0.5)
+
+    ## ---- drawing ------------------------------------------------------------------------------
+    func draw_overlay(c: Node2D) -> void:
+        var o: Vector2 = player.global_position
+        for la in lanterns:
+            var at: Vector2 = (la["pos"] as Vector2) - o
+            var k: float = float(la["t"]) / float(la["life"])
+            var fl: float = 0.7 + 0.3 * sin(float(la["t"]) * 26.0)
+            var reach := float(evo_param("lantern_lure", "lure_range", 220.0))
+            c.draw_arc(at, reach * (1.0 - k * 0.6), 0.0, TAU, 56, Color(1.0, 0.8, 0.3, 0.16 + 0.2 * k), 1.5)
+            for s in 8:
+                var a: float = TAU * float(s) / 8.0 + float(la["t"]) * 0.6
+                var rr: float = reach * (1.0 - fposmod(float(la["t"]) * 1.6 + float(s) * 0.125, 1.0) * 0.8)
+                c.draw_rect(Rect2((at + Vector2.from_angle(a) * rr).round(), Vector2(2, 2)), Color(1.0, 0.85, 0.35, 0.55))
+            c.draw_circle(at + Vector2(0, -6), (16.0 + 8.0 * k) * fl, Color(1.0, 0.72, 0.18, 0.16))
+            c.draw_circle(at + Vector2(0, -6), 9.0 * fl, Color(1.0, 0.85, 0.3, 0.22))
+            if tex_grin != null:
+                c.draw_texture((tex_grin), (at + Vector2(-12, -18)).round())
+        for ro in rollers:
+            var at2: Vector2 = (ro["pos"] as Vector2) - o
+            c.draw_set_transform(at2 + Vector2(0, 5), 0.0, Vector2(1.0, 0.45))
+            c.draw_circle(Vector2.ZERO, 9.0, Color(0, 0, 0, 0.32))
+            c.draw_set_transform(at2 + Vector2(0, -4), roundf(float(ro["ang"]) / (PI / 4.0)) * (PI / 4.0), Vector2.ONE)
+            if tex_plain != null:
+                c.draw_texture(tex_plain, Vector2(-12, -12))
+            c.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        for cr in crows:
+            if int(cr["state"]) == 0:
+                continue
+            _draw_crow(c, (cr["pos"] as Vector2) - o, float(cr["face"]), float(cr["t"]))
+
+    ## a pixel crow silhouette, two flap frames, facing `face`
+    func _draw_crow(c: Node2D, at: Vector2, face: float, t: float) -> void:
+        var f: float = 1.0 if face >= 0.0 else -1.0
+        var ink := Color(0.09, 0.06, 0.14)
+        var hi := Color(0.3, 0.22, 0.45)
+        var b: Vector2 = at.round()
+        # every rect is given for a crow facing right and mirrored when it faces left
+        var rects: Array = [
+            [-5, -2, 9, 5, ink], [-9, -1, 4, 3, ink], [4, -5, 5, 5, ink], [9, -3, 3, 2, Color(1.0, 0.6, 0.15)],
+            [7, -4, 1, 1, Color(0.95, 0.95, 1.0)], [-3, 0, 5, 1, hi],
+        ]
+        if int(t * 14.0) % 2 == 0:
+            rects.append_array([[-5, -10, 5, 8, ink], [0, -9, 5, 7, ink], [-4, -9, 2, 4, hi]])
+        else:
+            rects.append_array([[-11, 1, 9, 3, ink], [-1, 1, 9, 3, ink], [-9, 1, 4, 1, hi]])
+        for r in rects:
+            var rx: float = float(r[0])
+            var rw: float = float(r[2])
+            c.draw_rect(Rect2(b + Vector2(rx if f > 0.0 else -rx - rw, float(r[1])), Vector2(rw, float(r[3]))), r[4])
+
+    func hud_line() -> String:
+        return "READY" if reload_t <= 0.0 else "RELOAD"
 
 
 # =============================================================================================== Rare chest pickup: Shamir's Tooth (flicker_strike)

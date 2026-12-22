@@ -6,12 +6,20 @@ extends Node2D
 
 const TILE := 128
 const CHUNK := 176.0
+# Hyphal Net palette, sampled from the node mushroom (art/fx/hyphal_node.png). MyceliumNet keeps the same values.
+const SH_RED := Color(0.9, 0.0, 0.0)
+const SH_WHITE := Color(1.0, 1.0, 1.0)
+const SH_STEM := Color(0.851, 0.878, 0.584)
+const SH_STEM_MID := Color(0.667, 0.686, 0.478)
 
 var world
 var floor_tex: ImageTexture
 var shadow_tex: ImageTexture
 var _caltrop_tex: Texture2D
 var _turd_tex: Texture2D
+var _candy_tex: Texture2D           # Jack's candy pieces (8x8 cells, 17 pieces x 8 orientations)
+var _pumpkin_tex: Texture2D         # Jack's faceless pumpkin (24px), used by the Pumpkin Patch decal
+var _node_tex: Texture2D            # Hyphal Net fruiting node (Fun-Guy art, 23x27, drawn 1:1)
 var _blast_tex: Dictionary = {}
 var glow_layer: GroundGlow
 var _time := 0.0
@@ -270,6 +278,57 @@ func draw_glow(c: Node2D) -> void:
     # decal glow: prayer aura on the player etc. handled by the player node itself
 
 
+## Jack's candy drop: a little spill of cut-out sweets (art/extras/candy_pieces.png, 8px cells, 17 pieces x 8 orientations)
+## on a fully transparent background. Pieces hop out of the drop point and land on their own offsets, twinkle now and then,
+## shiver when an enemy gets stuck, and the poisoned (Hexed Sweets) pile turns green and bubbles. Pixel-snapped throughout.
+func _draw_candy(d: Dictionary, pos: Vector2) -> void:
+    if _candy_tex == null:
+        _candy_tex = DB.texture("res://art/extras/candy_pieces.png")
+    if _candy_tex == null:
+        return
+    var t: float = float(d["t"])
+    var life: float = float(d.get("life", 14.0))
+    var left: float = life - t
+    var blink: float = 1.0 if left > 2.0 else 0.4 + 0.6 * absf(sin(t * 14.0))
+    var poison: bool = bool(d.get("poison", false))
+    var tint := Color(0.62, 1.0, 0.42, blink) if poison else Color(1, 1, 1, blink)
+    var shake: float = 0.0
+    if world != null:
+        shake = clampf(1.0 - (world.run_time - float(d.get("hit_at", -9.0))) / 0.3, 0.0, 1.0)
+    if poison:
+        draw_circle(pos, 19.0 + sin(t * 4.0) * 2.0, Color(0.5, 1.0, 0.3, 0.1 * blink))
+    var pieces: Array = d.get("pieces", [])
+    for k in pieces.size():
+        var pc: Dictionary = pieces[k]
+        var s: float = t - float(pc["dl"])
+        if s < 0.0:
+            continue
+        var u: float = clampf(s / 0.34, 0.0, 1.0)
+        var spot: Vector2 = pos + (pc["o"] as Vector2) * (1.0 - (1.0 - u) * (1.0 - u))
+        var lift: float = sin(u * PI) * float(pc["hop"]) if u < 1.0 else sin(shake * PI) * 3.0
+        var base: Vector2 = spot.round()
+        draw_rect(Rect2(base + Vector2(-5, 4), Vector2(10, 2)), Color(0, 0, 0, 0.28 * blink * (1.0 - minf(lift / 14.0, 0.7))))
+        # the 8px source cells are drawn pixel-doubled (16px) so the sweets read at Jack's scale
+        var at: Vector2 = (base + Vector2(0, -roundf(lift))) - Vector2(8, 8)
+        draw_texture_rect_region(_candy_tex, Rect2(at, Vector2(16, 16)), Rect2(float(int(pc["i"]) * 8), float(int(pc["r"]) * 8), 8.0, 8.0), tint)
+    if pieces.size() > 0 and t > 0.5:
+        # a glint crosses one piece every ~1.9 s
+        var cyc: float = t / 1.9
+        var gi: int = int(floor(cyc)) % pieces.size()
+        var gk: float = fposmod(cyc, 1.0) * 1.9
+        if gk < 0.22:
+            var gp: Vector2 = (pos + ((pieces[gi] as Dictionary)["o"] as Vector2)).round() + Vector2(0, -3)
+            var ga: float = 1.0 - gk / 0.22
+            var gw := Color(1, 1, 1, ga * blink)
+            draw_rect(Rect2(gp - Vector2(3, 0), Vector2(7, 1)), gw)
+            draw_rect(Rect2(gp - Vector2(0, 3), Vector2(1, 7)), gw)
+    if poison:
+        for b in 4:
+            var bu: float = fposmod(t * 0.7 + float(b) * 0.25, 1.0)
+            var bp: Vector2 = pos + Vector2(float(b - 2) * 7.0 + 3.0, 4.0 - bu * 14.0)
+            draw_rect(Rect2(bp.round(), Vector2(2, 2)), Color(0.6, 1.0, 0.35, (1.0 - bu) * 0.75 * blink))
+
+
 func _decal(d: Dictionary) -> void:
     var pos: Vector2 = d["pos"]
     match String(d["kind"]):
@@ -374,6 +433,75 @@ func _decal(d: Dictionary) -> void:
                 draw_circle(pos, 4.5, body)
                 draw_circle(pos + Vector2(0, -3), 3.3, body.lightened(0.08))
                 draw_rect(Rect2(pos + Vector2(-2, -4), Vector2(1, 1)), Color(1, 1, 1, fade * 0.6))
+        "candy":
+            _draw_candy(d, pos)
+        "patch":
+            # Pumpkin Patch: a little pumpkin on a curling vine that pops up, bobs while it works, and shrinks away in its last second
+            if _pumpkin_tex == null:
+                _pumpkin_tex = DB.texture("res://art/extras/jack_pumpkin_proj.png")
+            var pt: float = float(d["t"])
+            var pleft: float = float(d.get("life", 6.0)) - pt
+            var pgrow: float = minf(1.0, pt * 4.0) * minf(1.0, maxf(pleft, 0.0) * 1.2)
+            var vine := Color(0.3, 0.62, 0.2, pgrow)
+            draw_rect(Rect2(pos + Vector2(-5, 1), Vector2(10, 2)), Color(0, 0, 0, 0.28 * pgrow))
+            for vk in 6:
+                draw_rect(Rect2((pos + Vector2(-9 + vk * 2, 2 - sin(float(vk) * 0.9) * 3.0)).round(), Vector2(2, 2)), vine)
+            draw_rect(Rect2((pos + Vector2(8, -2)).round(), Vector2(2, 2)), vine)
+            if _pumpkin_tex != null:
+                var ps: float = round(24.0 * pgrow * (0.78 + 0.04 * sin(pt * 6.0)))
+                draw_texture_rect(_pumpkin_tex, Rect2((pos + Vector2(-ps * 0.5, -ps * 0.9)).round(), Vector2(ps, ps)), false)
+        "strands":
+            # Toffee Strands: sagging, glossy toffee threads between neighbouring candies (owner refreshes d["links"])
+            var st: float = float(d["t"])
+            for lk in d["links"]:
+                var la: Vector2 = lk[0]
+                var lb: Vector2 = lk[1]
+                var sag: float = minf(10.0, la.distance_to(lb) * 0.1)
+                var prev: Vector2 = la
+                for sk in range(1, 11):
+                    var su: float = float(sk) / 10.0
+                    var sp: Vector2 = la.lerp(lb, su) + Vector2(0.0, sin(su * PI) * sag + sin(st * 3.0 + su * 6.0) * 0.8)
+                    draw_line(prev.round(), sp.round(), Color(0.62, 0.36, 0.1, 0.9), 3.0)
+                    draw_line(prev.round() + Vector2(0, -1), sp.round() + Vector2(0, -1), Color(0.98, 0.72, 0.28, 0.9), 1.0)
+                    prev = sp
+                draw_rect(Rect2(la.round() + Vector2(-2, -1), Vector2(4, 3)), Color(0.98, 0.72, 0.28, 0.9))
+                draw_rect(Rect2(lb.round() + Vector2(-2, -1), Vector2(4, 3)), Color(0.98, 0.72, 0.28, 0.9))
+        "gas":
+            # Poison Apple cloud: overlapping sickly puffs that swell, drift and thin out; bubbles rise through it
+            var gt: float = float(d["t"])
+            var gleft: float = float(d.get("life", 3.0)) - gt
+            var ga: float = minf(1.0, gt * 5.0) * clampf(gleft * 1.4, 0.0, 1.0)
+            var gr: float = float(d["r"]) * minf(1.0, 0.45 + gt * 3.0)
+            draw_circle(pos, gr, Color(0.35, 0.7, 0.2, 0.13 * ga))
+            for gk in 9:
+                var gph: float = float(gk) * 0.7 + gt * (0.5 + float(gk % 3) * 0.2)
+                var gp: Vector2 = pos + Vector2(cos(gph), sin(gph * 1.3) * 0.75) * gr * (0.25 + 0.5 * float((gk * 37) % 10) / 10.0)
+                var grad: float = gr * (0.28 + 0.1 * sin(gt * 3.0 + float(gk)))
+                draw_circle(gp.round(), grad, Color(0.45, 0.85, 0.25, 0.2 * ga) if gk % 3 != 0 else Color(0.55, 0.3, 0.7, 0.16 * ga))
+            for gb in 4:
+                var gbu: float = fposmod(gt * 0.8 + float(gb) * 0.27, 1.0)
+                draw_rect(Rect2((pos + Vector2((float(gb) - 1.5) * gr * 0.4, gr * 0.3 - gbu * gr * 0.9)).round(), Vector2(2, 2)), Color(0.7, 1.0, 0.4, (1.0 - gbu) * 0.7 * ga))
+        "pulp":
+            # Rotten Pulp: a ragged orange-brown pool of mashed pumpkin with seeds and slow bubbles; it dries up at the end
+            var ut: float = float(d["t"])
+            var uleft: float = float(d.get("life", 5.0)) - ut
+            var ua: float = minf(1.0, ut * 4.0) * clampf(uleft * 1.5, 0.0, 1.0)
+            var ur: float = float(d["r"]) * minf(1.0, 0.4 + ut * 3.0)
+            draw_circle(pos, ur, Color(0.42, 0.2, 0.05, 0.32 * ua))
+            draw_circle(pos, ur * 0.8, Color(0.7, 0.32, 0.06, 0.28 * ua))
+            for uk in 9:
+                var uh: int = _hash(uk * 31 + int(d["pos"].x), uk * 17 + int(d["pos"].y))
+                var ua2: float = float(uh % 628) / 100.0
+                var urr: float = ur * (0.25 + float(uh % 60) / 100.0)
+                var up: Vector2 = pos + Vector2(cos(ua2), sin(ua2) * 0.7) * urr
+                if uk % 3 == 0:
+                    draw_rect(Rect2(up.round(), Vector2(3, 2)), Color(0.95, 0.85, 0.55, 0.85 * ua))     # seed
+                else:
+                    draw_circle(up.round(), 3.0 + float(uh % 3), Color(0.85, 0.42, 0.08, 0.35 * ua))    # chunk
+            for ub in 3:
+                var uph: float = fposmod(ut * 0.6 + float(ub) * 0.33, 1.0)
+                var ubp: Vector2 = pos + Vector2((float(ub) - 1.0) * ur * 0.45, -uph * 8.0)
+                draw_arc(ubp.round(), 2.0 + uph * 2.0, 0.0, TAU, 8, Color(1.0, 0.6, 0.2, (1.0 - uph) * 0.6 * ua), 1.0)
         "caltrop":
             var ct: float = float(d["t"])
             var cr: float = float(d.get("r", 14.0))
@@ -418,21 +546,77 @@ func _decal(d: Dictionary) -> void:
             var nlife: float = float(d.get("life", 6.0))
             var nfade: float = clampf((nlife - nt) * 0.5, 0.35, 1.0)
             var npulse: float = 0.8 + 0.2 * sin(nt * 6.0)
-            draw_circle(pos + Vector2(0, 1), 10.0, Color(0, 0, 0, 0.35 * nfade))
-            draw_circle(pos, nr, Color(0.55, 0.95, 0.65, 0.06 * nfade))
-            draw_arc(pos, nr, 0.0, TAU, 40, Color(0.55, 0.95, 0.65, 0.4 * nfade), 1.5)
-            draw_circle(pos, 9.0 * npulse, Color(0.35, 0.6, 0.35, nfade))
-            draw_circle(pos + Vector2(0, -3), 6.0 * npulse, Color(0.55, 0.9, 0.55, nfade))
-            draw_circle(pos + Vector2(0, -6), 3.0, Color(0.85, 1.0, 0.7, nfade))
+            # Everything here uses the mushroom's palette and pixel-snapped, non-antialiased shapes (see SH_* above).
+            var nbase: Vector2 = (pos + Vector2(0, 2)).round()   # the stem base sits on the ground point the weapon aimed at
+            var nsh := Color(0, 0, 0, 0.32 * nfade)               # contact shadow, a 5-row pixel ellipse
+            draw_rect(Rect2(nbase + Vector2(-3, -1), Vector2(6, 1)), nsh)
+            draw_rect(Rect2(nbase + Vector2(-5, 0), Vector2(10, 1)), nsh)
+            draw_rect(Rect2(nbase + Vector2(-6, 1), Vector2(12, 1)), nsh)
+            draw_rect(Rect2(nbase + Vector2(-5, 2), Vector2(10, 1)), nsh)
+            draw_rect(Rect2(nbase + Vector2(-3, 3), Vector2(6, 1)), nsh)
+            # area of effect: a faint cream wash, a hairline edge and a fairy ring of cap-red / spot-white dots
+            draw_circle(pos, nr, Color(SH_STEM, 0.05 * nfade))
+            draw_arc(pos, nr, 0.0, TAU, 48, Color(SH_STEM_MID, 0.28 * nfade), 1.0, false)
+            var ndots: int = clampi(int(TAU * nr / 20.0) * 2, 12, 72)
+            var nspin: float = nt * 0.12
+            for i in ndots:
+                var da: float = TAU * float(i) / float(ndots) + nspin
+                var dp: Vector2 = (pos + Vector2.from_angle(da) * nr).round()
+                draw_rect(Rect2(dp - Vector2(1, 1), Vector2(2, 2)), Color(SH_WHITE if i % 2 == 0 else SH_RED, 0.8 * nfade))
+            # hyphae: six forked cream threads creeping out of the stem base, each ending in a spore dot
             for i in 6:
-                var na := TAU * float(i) / 6.0 + nt * 0.4
-                draw_line(pos, pos + Vector2.from_angle(na) * nr * 0.7, Color(0.55, 0.95, 0.65, 0.35 * nfade), 1.5)
+                var hdir: Vector2 = Vector2.from_angle(TAU * float(i) / 6.0 + nt * 0.12)
+                var hcol := Color(SH_STEM_MID, 0.6 * nfade)
+                var htip: Vector2 = (nbase + hdir * nr * 0.72).round()
+                var hfork: Vector2 = (nbase + hdir * nr * 0.42).round()
+                draw_line(nbase, htip, hcol, 1.0, false)
+                draw_line(hfork, (hfork + hdir.rotated(0.65) * nr * 0.22).round(), hcol, 1.0, false)
+                draw_line(hfork, (hfork + hdir.rotated(-0.65) * nr * 0.22).round(), hcol, 1.0, false)
+                draw_rect(Rect2(htip - Vector2(1, 1), Vector2(2, 2)), Color(SH_RED if i % 2 == 0 else SH_WHITE, 0.9 * nfade))
+            if _node_tex == null:
+                _node_tex = DB.texture("res://art/fx/hyphal_node.png")
+            if _node_tex != null:
+                # the mushroom pops out of the ground in 0.2s at whole-pixel sizes (so it stays crisp), then holds 1:1
+                var pop: float = clampf(nt / 0.2, 0.0, 1.0)
+                var nsz: Vector2 = (_node_tex.get_size() * (0.4 + 0.6 * pop)).round()
+                draw_texture_rect(_node_tex, Rect2(Vector2(nbase.x - round(nsz.x * 0.5), nbase.y - nsz.y), nsz), false, Color(1, 1, 1, nfade))
+            else:
+                draw_circle(pos, 9.0 * npulse, Color(0.35, 0.6, 0.35, nfade))
+                draw_circle(pos + Vector2(0, -3), 6.0 * npulse, Color(0.55, 0.9, 0.55, nfade))
+                draw_circle(pos + Vector2(0, -6), 3.0, Color(0.85, 1.0, 0.7, nfade))
         "bloom":
             var bt: float = float(d["t"])
             var blife: float = float(d.get("life", 6.0))
             var bfade: float = clampf((blife - bt) * 0.5, 0.35, 1.0)
             var bbreathe: float = 1.0 + 0.12 * sin(bt * 5.0 + pos.x)
-            draw_circle(pos + Vector2(0, 1), 6.0, Color(0, 0, 0, 0.35 * bfade))
-            draw_circle(pos, 10.0 * bbreathe, Color(0.95, 0.8, 0.45, 0.35 * bfade))
-            draw_circle(pos, 5.0 * bbreathe, Color(0.95, 0.8, 0.45, bfade))
-            draw_circle(pos + Vector2(0, -2), 2.5, Color(1.0, 0.95, 0.7, bfade))
+            var bsc: float = 1.0 + 0.45 * (float(d.get("mult", 1.0)) - 1.0)   # Compost Heap: a merged bloom grows with its value
+            draw_circle(pos + Vector2(0, 1), 6.0 * bsc, Color(0, 0, 0, 0.35 * bfade))
+            draw_circle(pos, 10.0 * bbreathe * bsc, Color(0.95, 0.8, 0.45, 0.35 * bfade))
+            draw_circle(pos, 5.0 * bbreathe * bsc, Color(0.95, 0.8, 0.45, bfade))
+            draw_circle(pos + Vector2(0, -2.0 * bsc), 2.5 * bsc, Color(1.0, 0.95, 0.7, bfade))
+            for bi in int(float(d.get("mult", 1.0))) - 1:
+                var bang: float = bt * 2.2 + TAU * float(bi) / 3.0
+                draw_rect(Rect2((pos + Vector2.from_angle(bang) * 11.0 * bsc).round() - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.95, 0.7, bfade))
+        "truffle":
+            # Truffle Hunt: a dark lumpy truffle in a gold halo; the ring around it is the time left to reach it
+            var tt: float = float(d["t"])
+            var tleft: float = clampf(1.0 - tt / maxf(0.01, float(d.get("life", 10.0))), 0.0, 1.0)
+            var tpulse: float = 0.5 + 0.5 * sin(tt * 5.0)
+            var tblink: float = 1.0 if tleft > 0.3 else 0.5 + 0.5 * sin(tt * 18.0)
+            var tpop: float = clampf(tt / 0.25, 0.0, 1.0)
+            var tb: Vector2 = pos.round()
+            draw_circle(tb, 26.0 * tpop, Color(0.95, 0.8, 0.45, 0.06 + 0.05 * tpulse))
+            draw_arc(tb, 26.0 * tpop, -PI * 0.5, -PI * 0.5 + TAU * tleft, 40, Color(0.95, 0.8, 0.45, 0.85 * tblink), 2.0, false)
+            for ti in 5:
+                var tsp: float = fposmod(tt * 0.8 + float(ti) * 0.2, 1.0)
+                var tsx: float = sin(float(ti) * 2.3 + tt) * 8.0
+                draw_rect(Rect2((tb + Vector2(tsx, -8.0 - tsp * 24.0)).round() - Vector2(1, 1), Vector2(2, 2)), Color(1.0, 0.95, 0.7, (1.0 - tsp) * 0.9 * tpop))
+            draw_rect(Rect2(tb + Vector2(-6, 1), Vector2(12, 2)), Color(0, 0, 0, 0.35))
+            draw_rect(Rect2(tb + Vector2(-5, -4), Vector2(10, 6)), Color(0.24, 0.15, 0.1))
+            draw_rect(Rect2(tb + Vector2(-3, -6), Vector2(7, 2)), Color(0.24, 0.15, 0.1))
+            draw_rect(Rect2(tb + Vector2(-6, -2), Vector2(12, 3)), Color(0.24, 0.15, 0.1))
+            draw_rect(Rect2(tb + Vector2(-4, -5), Vector2(3, 2)), Color(0.38, 0.25, 0.15))
+            draw_rect(Rect2(tb + Vector2(1, -2), Vector2(3, 2)), Color(0.38, 0.25, 0.15))
+            draw_rect(Rect2(tb + Vector2(-2, -2), Vector2(1, 3)), Color(0.85, 0.75, 0.55))
+            draw_rect(Rect2(tb + Vector2(3, -4), Vector2(1, 3)), Color(0.85, 0.75, 0.55))
+            draw_rect(Rect2(tb + Vector2(-5, -1), Vector2(2, 1)), Color(1.0, 0.9, 0.5, 0.5 + 0.5 * tpulse))

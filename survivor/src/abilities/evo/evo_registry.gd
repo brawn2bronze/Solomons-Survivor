@@ -61,6 +61,18 @@ const READY := {
 	"splitting_skull": true, "skull_totem": true, "soul_feast": true, "haunting": true,
 	"bone_archers": true, "corpse_burst": true, "grave_surge": true, "death_pact": true,
 	"raise_champion": true, "hunting_pack": true, "soul_harvest": true, "bone_colossus": true,
+	# jack: pumpkin_hurl (PumpkinLob)
+	"seeking_seeds": true, "pumpkin_patch": true, "trick_or_treat": true, "murder_of_crows": true,
+	"rolling_gourd": true, "lantern_lure": true, "colossal_gourd": true, "rotten_pulp": true,
+	# jack: candy_trail (CandyTrail)
+	"sugar_rush": true, "toffee_strands": true, "gingerbread_brigade": true, "sugar_bomb": true,
+	"hex_mark": true, "poison_apple": true, "witching_hour": true, "bat_swarm": true,
+	# fun_guy: hyphal_net (MyceliumNet)
+	"mother_cords": true, "quorum_pulse": true, "fairy_ring": true, "mother_hub": true,
+	"puffball_burst": true, "spore_trail": true, "cordyceps": true, "fruiting_bodies": true,
+	# fun_guy: saprotroph (NutrientBloom)
+	"nutrient_relay": true, "truffle_hunt": true, "fruiting_burst": true, "compost_heap": true,
+	"antibiotic_barrier": true, "digestive_enzymes": true, "honey_fungus": true, "parasitic_siphon": true,
 }
 
 static func is_ready(id: String) -> bool:

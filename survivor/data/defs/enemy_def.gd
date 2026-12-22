@@ -1,6 +1,6 @@
 class_name EnemyDef
 extends Resource
-## behavior: chaser | swarm | charger | ranged | laser | boss.  height: 0 ground, 1 air.
+## behavior: chaser | swarm | charger | swoop | ranged | laser | boss.  height: 0 ground, 1 air.
 ## Elites (is_elite) are immune to Raise Dead, get a health ring, and announce themselves with a sting.
 
 @export var id: String = ""
@@ -13,6 +13,9 @@ extends Resource
 @export var radius: float = 9.0
 @export var sprite: String = ""            ## horizontal strip, frame = 48px
 @export var frames: int = 4
+## Trailing frames of the strip that are an attack animation (0 = none). The leading frames loop as the walk cycle.
+## charger: played across the wind-up and dash. ranged: played during the last 0.45s before each shot.
+@export var attack_frames: int = 0
 @export var behavior: String = "chaser"
 @export var height: int = 0
 @export var is_elite: bool = false
